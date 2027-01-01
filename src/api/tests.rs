@@ -82,6 +82,7 @@ async fn latest_returns_snapshot_with_totals() {
     assert_eq!(body["advancers"], 1);
     assert_eq!(body["decliners"], 1);
     assert_eq!(body["unchanged"], 1);
+    assert_eq!(body["untraded"], 1);
     assert_eq!(body["total_turnover"], 121_218_000.0);
 }
 
@@ -170,4 +171,72 @@ async fn securities_and_history(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn performance_rejects_unknown_period() {
+    let (status, body) = get(&offline_state(), "/api/market/performance?period=2w").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body["error"].as_str().unwrap().contains("1m"), "{body}");
+}
+
+fn session(day: u32, alfa: f64, beta: f64) -> MarketSnapshot {
+    MarketSnapshot {
+        as_of: Utc.with_ymd_and_hms(2026, 11, day, 13, 0, 0).unwrap(),
+        status: MarketStatus::Closed,
+        quotes: vec![
+            Quote::new("ALFA", None, alfa, alfa, 10.0, alfa * 10.0),
+            Quote::new("BETA", None, beta, beta, 0.0, 0.0),
+        ],
+    }
+}
+
+#[sqlx::test]
+async fn performance_ranks_by_return(pool: PgPool) {
+    let state = AppState::new(pool.clone());
+    for (day, alfa, beta) in [(12, 100.0, 50.0), (13, 101.0, 55.0), (20, 110.0, 44.0)] {
+        db::save_snapshot(&pool, &session(day, alfa, beta))
+            .await
+            .unwrap();
+    }
+
+    let (status, body) = get(&state, "/api/market/performance?period=1W").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["period"], "1w");
+    assert_eq!(body["rankings"][0]["symbol"], "ALFA");
+    assert_eq!(body["rankings"][0]["from"], "2026-11-13");
+    assert_eq!(body["rankings"][1]["change_pct"], -20.0);
+
+    let (_, body) = get(&state, "/api/market/performance?period=1y").await;
+    assert!(body["rankings"].as_array().unwrap().is_empty());
+    assert_eq!(
+        body["insufficient_history"],
+        serde_json::json!(["ALFA", "BETA"])
+    );
+}
+
+#[sqlx::test]
+async fn stats_for_a_security(pool: PgPool) {
+    let state = AppState::new(pool.clone());
+    for (day, alfa, beta) in [(12, 100.0, 50.0), (13, 120.0, 55.0), (20, 110.0, 44.0)] {
+        db::save_snapshot(&pool, &session(day, alfa, beta))
+            .await
+            .unwrap();
+    }
+
+    let (status, body) = get(&state, "/api/securities/alfa/stats").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["symbol"], "ALFA");
+    assert_eq!(body["close"], 110.0);
+    assert_eq!(body["high_52w"]["close"], 120.0);
+    assert_eq!(body["sessions_recorded"], 3);
+    assert_eq!(body["sessions_traded"], 3);
+    assert_eq!(body["performance"][0]["period"], "1w");
+
+    let (_, beta) = get(&state, "/api/securities/BETA/stats").await;
+    assert_eq!(beta["sessions_traded"], 0);
+    assert!(beta["last_traded"].is_null());
+
+    let (status, _) = get(&state, "/api/securities/NOPE/stats").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }
