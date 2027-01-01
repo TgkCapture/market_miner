@@ -1,12 +1,10 @@
 use std::sync::LazyLock;
 
-use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
 use scraper::{ElementRef, Html, Selector};
 
+use crate::calendar::malawi;
 use crate::market::{MarketSnapshot, MarketStatus, Quote};
-
-/// Malawi is UTC+2 all year (no daylight saving).
-const MALAWI_OFFSET_SECS: i32 = 2 * 3600;
 
 static TABLE: LazyLock<Selector> = LazyLock::new(|| sel("table.table-sm"));
 static ROW: LazyLock<Selector> = LazyLock::new(|| sel("tbody tr"));
@@ -105,7 +103,7 @@ pub fn find_timestamp(text: &str) -> Option<DateTime<Utc>> {
     tokens.windows(2).find_map(|w| {
         let date = parse_date(w[0])?;
         let time = parse_time(w[1])?;
-        let local = FixedOffset::east_opt(MALAWI_OFFSET_SECS)?
+        let local = malawi()
             .from_local_datetime(&NaiveDateTime::new(date, time))
             .single()?;
         Some(local.with_timezone(&Utc))

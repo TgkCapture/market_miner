@@ -14,13 +14,14 @@ JSON API and an SSE stream, and ships a React dashboard that the Rust binary ser
 | `src/api/` | Axum routes under `/api`, SSE at `/api/stream`, SPA fallback for the dashboard |
 | `src/market.rs` | Core types and calculations (change, movers) |
 | `src/stats.rs` | Pure calculations over daily closes: period returns, ranges, activity |
+| `src/calendar.rs` | MSE session phases and Malawi holidays. The one place the UTC+2 offset lives |
 | `migrations/` | sqlx migrations, applied at startup |
 | `web/` | Dashboard (React, Vite, TypeScript) |
 
 Key facts:
 - `change = close - open`, always computed by us. On MSE, "open" is the previous close and the site's % column is unreliable.
 - Snapshots are keyed by the exchange's "as at" time, so re-saving is idempotent.
-- Times on the page are Malawi local (UTC+2, no DST).
+- Times on the page are Malawi local (UTC+2, no DST). Use `calendar::malawi()`, never a new offset.
 
 ## Commands
 
