@@ -1,5 +1,3 @@
-//! Fetching and parsing the MSE mainboard page, plus the background job that does it on a timer.
-
 pub mod job;
 pub mod parse;
 
@@ -15,7 +13,6 @@ pub enum ScrapeError {
     Parse(#[from] parse::ParseError),
 }
 
-/// HTTP client for the exchange website.
 #[derive(Clone)]
 pub struct MseClient {
     http: reqwest::Client,

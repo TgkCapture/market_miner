@@ -1,5 +1,3 @@
-//! State shared between the scrape job and the HTTP handlers.
-
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
@@ -45,8 +43,7 @@ impl AppState {
         self.inner.snapshot.read().await.clone()
     }
 
-    /// Stores the snapshot and notifies live subscribers if the data changed.
-    /// Returns true when it changed.
+    /// Returns false, and notifies no one, when the snapshot is unchanged.
     pub async fn publish(&self, snapshot: MarketSnapshot) -> bool {
         let mut current = self.inner.snapshot.write().await;
         if current.as_deref() == Some(&snapshot) {

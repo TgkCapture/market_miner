@@ -1,5 +1,3 @@
-//! HTTP routes. JSON API under `/api`, the dashboard everywhere else.
-
 mod market;
 mod securities;
 mod stream;

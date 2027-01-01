@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -uo pipefail
+root=$(git rev-parse --show-toplevel)
+[ -d "$HOME/.cargo/bin" ] && PATH="$HOME/.cargo/bin:$PATH"
+
+if git diff --cached --name-only | grep -q '\.rs$' && command -v cargo >/dev/null; then
+  cargo fmt --check --manifest-path "$root/Cargo.toml" >/dev/null 2>&1 || {
+    echo "cargo fmt found unformatted Rust code. Run: cargo fmt" >&2
+    exit 1
+  }
+fi
+
+if [ -n "$(git diff --cached --name-only --diff-filter=MDR -- migrations/)" ]; then
+  echo "An existing migration was changed. Add a new file in migrations/ instead." >&2
+  exit 1
+fi
+
+bash "$root/scripts/comment-guard.sh" --staged

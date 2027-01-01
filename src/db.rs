@@ -1,5 +1,3 @@
-//! Postgres access. All queries live here.
-
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use sqlx::PgPool;
@@ -18,8 +16,7 @@ pub async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     sqlx::migrate!("./migrations").run(pool).await
 }
 
-/// Saves a snapshot. Rows that already exist for the same security and `as_of` are left
-/// alone, so saving the same snapshot twice is harmless. Returns how many new quotes were stored.
+/// Idempotent: quotes already stored for a security and `as_of` are skipped. Returns the number inserted.
 pub async fn save_snapshot(pool: &PgPool, snapshot: &MarketSnapshot) -> sqlx::Result<u64> {
     let mut tx = pool.begin().await?;
     let mut inserted = 0;
@@ -77,8 +74,7 @@ impl QuoteRow {
     }
 }
 
-/// Rebuilds the most recent snapshot: each security's latest quote. Used at startup so the
-/// API has data before the first scrape finishes.
+/// Each security's latest quote, so the API has data at startup before the first scrape finishes.
 pub async fn latest_snapshot(pool: &PgPool) -> sqlx::Result<Option<MarketSnapshot>> {
     let rows: Vec<QuoteRow> = sqlx::query_as(
         "SELECT DISTINCT ON (s.id) s.symbol, s.isin, q.as_of, q.open_price, q.close_price, q.volume, q.turnover
@@ -144,7 +140,7 @@ pub struct HistoryPoint {
     pub turnover: f64,
 }
 
-/// Price history for one symbol, oldest first. Returns the newest `limit` points in the range.
+/// The newest `limit` points in the range, returned oldest first.
 pub async fn history(
     pool: &PgPool,
     symbol: &str,
@@ -190,8 +186,6 @@ pub async fn history(
 
 #[cfg(test)]
 mod tests {
-    //! These tests need Postgres. `sqlx::test` creates a fresh database for each test from
-    //! `DATABASE_URL` and applies the migrations.
     use super::*;
     use chrono::TimeZone;
 

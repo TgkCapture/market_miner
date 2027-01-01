@@ -1,5 +1,3 @@
-//! Turns the MSE mainboard HTML into a [`MarketSnapshot`]. Pure functions, no I/O.
-
 use std::sync::LazyLock;
 
 use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
@@ -93,7 +91,6 @@ fn text_of(el: ElementRef) -> String {
         .join(" ")
 }
 
-/// Parses numbers like `2,022,471,000.00`. Returns `None` for anything else.
 pub fn parse_number(text: &str) -> Option<f64> {
     let cleaned: String = text.trim().chars().filter(|c| *c != ',').collect();
     cleaned.parse::<f64>().ok().filter(|n| n.is_finite())

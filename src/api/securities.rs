@@ -16,7 +16,6 @@ pub async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<Security>
 pub struct SecurityDetail {
     #[serde(flatten)]
     security: Security,
-    /// The security's quote in the latest snapshot, if it has one.
     quote: Option<Quote>,
 }
 
@@ -41,7 +40,6 @@ pub const MAX_HISTORY_LIMIT: i64 = 5000;
 
 #[derive(Deserialize)]
 pub struct HistoryQuery {
-    /// RFC 3339 timestamps, e.g. `2026-11-01T00:00:00Z`.
     from: Option<DateTime<Utc>>,
     to: Option<DateTime<Utc>>,
     limit: Option<i64>,
