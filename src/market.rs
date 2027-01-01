@@ -133,9 +133,9 @@ mod tests {
 
     #[test]
     fn quote_calculates_change() {
-        let quote = q("CHL", 193.04, 194.91, 0.0);
-        assert_eq!(quote.change, 1.87);
-        assert_eq!(quote.change_pct, 0.9687);
+        let quote = q("ALFA", 123.45, 124.56, 0.0);
+        assert_eq!(quote.change, 1.11);
+        assert_eq!(quote.change_pct, 0.8991);
     }
 
     #[test]

@@ -8,16 +8,16 @@ export const formatNumber = (n: number) => whole.format(n);
 
 export const formatCompact = (n: number) => compact.format(n);
 
-/** Malawi kwacha, compact: "MK 2.02B". */
+/** Malawi kwacha, compact: "MK 2.34B". */
 export const formatKwacha = (n: number) => `MK ${compact.format(n)}`;
 
-/** Signed change: "+1.87", "−0.78", "0.00". Uses a real minus sign. */
+/** Signed change: "+1.50", "−0.80", "0.00". Uses a real minus sign. */
 export function formatChange(n: number): string {
   if (n === 0) return price.format(0);
   return `${n > 0 ? "+" : "−"}${price.format(Math.abs(n))}`;
 }
 
-/** Signed percentage: "+0.97%", "−0.17%", "0.00%". Tiny non-zero moves read "<0.01%". */
+/** Signed percentage: "+0.90%", "−0.25%", "0.00%". Tiny non-zero moves read "<0.01%". */
 export function formatPercent(n: number): string {
   if (n === 0) return "0.00%";
   if (Math.abs(n) < 0.005) return "<0.01%";
