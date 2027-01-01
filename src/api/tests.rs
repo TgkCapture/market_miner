@@ -1,5 +1,3 @@
-//! Router tests. The first group runs without a database; the `sqlx::test` ones need Postgres.
-
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use chrono::{TimeZone, Utc};
@@ -19,22 +17,22 @@ fn snapshot() -> MarketSnapshot {
         status: MarketStatus::Closed,
         quotes: vec![
             Quote::new(
-                "CHL",
-                Some("MWCHL0010175".into()),
-                193.04,
-                194.91,
-                15_076.0,
-                2_938_484.0,
+                "ALFA",
+                Some("MWALFA000001".into()),
+                100.0,
+                101.5,
+                12_000.0,
+                1_218_000.0,
             ),
             Quote::new(
-                "TNM",
-                Some("MWTNM0010126".into()),
-                20.62,
-                20.57,
-                254_837.0,
-                5_241_039.0,
+                "BETA",
+                Some("MWBETA000002".into()),
+                250.0,
+                240.0,
+                500_000.0,
+                120_000_000.0,
             ),
-            Quote::new("PCL", None, 3300.0, 3300.0, 0.0, 0.0),
+            Quote::new("GAMA", None, 1000.0, 1000.0, 0.0, 0.0),
         ],
     }
 }
@@ -80,11 +78,11 @@ async fn latest_returns_snapshot_with_totals() {
     assert_eq!(body["status"], "closed");
     assert_eq!(body["as_of"], "2026-11-20T13:00:00Z");
     assert_eq!(body["quotes"].as_array().unwrap().len(), 3);
-    assert_eq!(body["quotes"][0]["change"], 1.87);
+    assert_eq!(body["quotes"][0]["change"], 1.5);
     assert_eq!(body["advancers"], 1);
     assert_eq!(body["decliners"], 1);
     assert_eq!(body["unchanged"], 1);
-    assert_eq!(body["total_turnover"], 8_179_523.0);
+    assert_eq!(body["total_turnover"], 121_218_000.0);
 }
 
 #[tokio::test]
@@ -93,9 +91,9 @@ async fn movers_respects_limit() {
     state.publish(snapshot()).await;
     let (status, body) = get(&state, "/api/market/movers?limit=1").await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["gainers"][0]["symbol"], "CHL");
-    assert_eq!(body["losers"][0]["symbol"], "TNM");
-    assert_eq!(body["most_traded"][0]["symbol"], "TNM");
+    assert_eq!(body["gainers"][0]["symbol"], "ALFA");
+    assert_eq!(body["losers"][0]["symbol"], "BETA");
+    assert_eq!(body["most_traded"][0]["symbol"], "BETA");
     assert_eq!(body["most_traded"].as_array().unwrap().len(), 1);
 }
 
@@ -121,7 +119,7 @@ async fn stream_sends_current_snapshot_first() {
     let frame = body.frame().await.unwrap().unwrap().into_data().unwrap();
     let text = String::from_utf8(frame.to_vec()).unwrap();
     assert!(text.starts_with("event: market\ndata: {"), "{text}");
-    assert!(text.contains("\"symbol\":\"CHL\""));
+    assert!(text.contains("\"symbol\":\"ALFA\""));
 }
 
 #[tokio::test]
@@ -130,7 +128,7 @@ async fn serves_dashboard_with_spa_fallback() {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("index.html"), "<h1>dashboard</h1>").unwrap();
 
-    for uri in ["/", "/stock/TNM"] {
+    for uri in ["/", "/stock/BETA"] {
         let res = router(offline_state(), Some(&dir))
             .oneshot(Request::get(uri).body(Body::empty()).unwrap())
             .await
@@ -152,23 +150,23 @@ async fn securities_and_history(pool: PgPool) {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body.as_array().unwrap().len(), 3);
 
-    let (status, body) = get(&state, "/api/securities/chl").await;
+    let (status, body) = get(&state, "/api/securities/alfa").await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["symbol"], "CHL");
-    assert_eq!(body["isin"], "MWCHL0010175");
-    assert_eq!(body["quote"]["close"], 194.91);
+    assert_eq!(body["symbol"], "ALFA");
+    assert_eq!(body["isin"], "MWALFA000001");
+    assert_eq!(body["quote"]["close"], 101.5);
 
-    let (status, body) = get(&state, "/api/securities/TNM/history").await;
+    let (status, body) = get(&state, "/api/securities/BETA/history").await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["symbol"], "TNM");
-    assert_eq!(body["points"][0]["close"], 20.57);
+    assert_eq!(body["symbol"], "BETA");
+    assert_eq!(body["points"][0]["close"], 240.0);
 
     let (status, _) = get(&state, "/api/securities/NOPE/history").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 
     let (status, _) = get(
         &state,
-        "/api/securities/TNM/history?from=2026-11-21T00:00:00Z&to=2026-11-20T00:00:00Z",
+        "/api/securities/BETA/history?from=2026-11-21T00:00:00Z&to=2026-11-20T00:00:00Z",
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);

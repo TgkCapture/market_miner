@@ -1,5 +1,3 @@
-//! Runtime configuration, read once from environment variables at startup.
-
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -8,17 +6,11 @@ pub const DEFAULT_MSE_URL: &str = "https://mse.co.mw/market/mainboard";
 
 #[derive(Debug, Clone)]
 pub struct Config {
-    /// Postgres connection string.
     pub database_url: String,
-    /// Address the HTTP server binds to.
     pub bind_addr: SocketAddr,
-    /// Page the scraper reads.
     pub mse_url: String,
-    /// Time between scrapes.
     pub scrape_interval: Duration,
-    /// Set to false to run the API without scraping (useful in development).
     pub scraper_enabled: bool,
-    /// Directory holding the built dashboard. Served at `/` when it exists.
     pub static_dir: PathBuf,
 }
 
@@ -39,8 +31,7 @@ impl Config {
         Self::from_lookup(|key| std::env::var(key).ok().filter(|v| !v.trim().is_empty()))
     }
 
-    /// Builds the config from any key/value source, so it can be tested without touching
-    /// the process environment.
+    /// Takes any key/value source so tests don't touch the process environment.
     pub fn from_lookup(get: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
         let database_url = get("DATABASE_URL").ok_or(ConfigError::Missing("DATABASE_URL"))?;
 

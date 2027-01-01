@@ -1,5 +1,3 @@
-//! Turns the MSE mainboard HTML into a [`MarketSnapshot`]. Pure functions, no I/O.
-
 use std::sync::LazyLock;
 
 use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
@@ -93,7 +91,6 @@ fn text_of(el: ElementRef) -> String {
         .join(" ")
 }
 
-/// Parses numbers like `2,022,471,000.00`. Returns `None` for anything else.
 pub fn parse_number(text: &str) -> Option<f64> {
     let cleaned: String = text.trim().chars().filter(|c| *c != ',').collect();
     cleaned.parse::<f64>().ok().filter(|n| n.is_finite())
@@ -175,25 +172,26 @@ mod tests {
     }
 
     #[test]
-    fn parses_real_page() {
+    fn parses_page_layout() {
         let snap = parse_mainboard(FIXTURE).unwrap();
-        assert_eq!(snap.quotes.len(), 17);
+        assert_eq!(snap.quotes.len(), 4);
         assert_eq!(snap.status, MarketStatus::Closed);
         // 15:00 in Blantyre is 13:00 UTC.
         assert_eq!(snap.as_of, utc(2026, 11, 20, 13, 0));
 
-        let chl = snap.quotes.iter().find(|q| q.symbol == "CHL").unwrap();
-        assert_eq!(chl.isin.as_deref(), Some("MWCHL0010175"));
-        assert_eq!((chl.open, chl.close), (193.04, 194.91));
-        assert_eq!(chl.change, 1.87);
-        assert_eq!((chl.volume, chl.turnover), (15_076.0, 2_938_484.0));
+        let alfa = snap.quotes.iter().find(|q| q.symbol == "ALFA").unwrap();
+        assert_eq!(alfa.isin.as_deref(), Some("MWALFA000001"));
+        assert_eq!((alfa.open, alfa.close), (100.0, 101.5));
+        assert_eq!((alfa.change, alfa.change_pct), (1.5, 1.5));
+        assert_eq!((alfa.volume, alfa.turnover), (12_000.0, 1_218_000.0));
 
-        let fdhb = snap.quotes.iter().find(|q| q.symbol == "FDHB").unwrap();
-        assert_eq!(fdhb.turnover, 2_022_471_000.0);
-        assert_eq!(fdhb.change, -0.78);
+        let beta = snap.quotes.iter().find(|q| q.symbol == "BETA").unwrap();
+        assert_eq!(beta.turnover, 7_470_000_000.0);
+        assert_eq!(beta.change, -10.0);
 
-        let omu = snap.quotes.iter().find(|q| q.symbol == "OMU").unwrap();
-        assert_eq!(omu.isin.as_deref(), Some("ZAE000255360"));
+        let delta = snap.quotes.iter().find(|q| q.symbol == "DELTA").unwrap();
+        assert_eq!(delta.isin.as_deref(), Some("ZAE000999999"));
+        assert_eq!(delta.change, -2.37);
     }
 
     #[test]

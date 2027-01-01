@@ -1,6 +1,6 @@
 import { direction, formatChange, formatPercent } from "../format";
 
-/** Coloured percentage pill with an arrow, e.g. ▲ +0.97%. */
+/** Coloured percentage pill with an arrow, e.g. ▲ +0.90%. */
 export function ChangePill({ pct, size = "md" }: { pct: number; size?: "md" | "lg" }) {
   const dir = direction(pct);
   const arrow = dir === "up" ? "▲" : dir === "down" ? "▼" : "•";
@@ -11,7 +11,7 @@ export function ChangePill({ pct, size = "md" }: { pct: number; size?: "md" | "l
   );
 }
 
-/** Plain coloured absolute change, e.g. +1.87. */
+/** Plain coloured absolute change, e.g. +1.50. */
 export function ChangeText({ value }: { value: number }) {
   return <span className={`text-${direction(value)}`}>{formatChange(value)}</span>;
 }

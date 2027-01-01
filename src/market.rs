@@ -1,5 +1,3 @@
-//! Core market types shared by the scraper, database and API.
-
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
@@ -8,12 +6,10 @@ use serde::{Deserialize, Serialize};
 pub enum MarketStatus {
     Open,
     Closed,
-    /// Status wasn't shown on the page, or the snapshot was loaded from the database.
+    /// Not shown on the page, or the snapshot was rebuilt from the database.
     Unknown,
 }
 
-/// One security's prices in a snapshot.
-///
 /// On the MSE mainboard the "open" price is the previous session's close, so the day's
 /// change is `close - open`. The site's own "% Change" column is not reliable (it often
 /// reads 0), so we always calculate it.
@@ -57,10 +53,9 @@ impl Quote {
     }
 }
 
-/// The whole board at one point in time.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MarketSnapshot {
-    /// When the exchange says these prices are from ("Stats as at ...").
+    /// The exchange's "Stats as at" time, not when we scraped it.
     pub as_of: DateTime<Utc>,
     pub status: MarketStatus,
     pub quotes: Vec<Quote>,
@@ -133,9 +128,9 @@ mod tests {
 
     #[test]
     fn quote_calculates_change() {
-        let quote = q("CHL", 193.04, 194.91, 0.0);
-        assert_eq!(quote.change, 1.87);
-        assert_eq!(quote.change_pct, 0.9687);
+        let quote = q("ALFA", 123.45, 124.56, 0.0);
+        assert_eq!(quote.change, 1.11);
+        assert_eq!(quote.change_pct, 0.8991);
     }
 
     #[test]
@@ -149,11 +144,11 @@ mod tests {
             as_of: Utc::now(),
             status: MarketStatus::Closed,
             quotes: vec![
-                q("A", 100.0, 110.0, 5.0),  // +10%
-                q("B", 100.0, 101.0, 50.0), // +1%
-                q("C", 100.0, 90.0, 0.0),   // -10%
-                q("D", 100.0, 99.0, 20.0),  // -1%
-                q("E", 100.0, 100.0, 1.0),  // flat
+                q("A", 100.0, 110.0, 5.0),
+                q("B", 100.0, 101.0, 50.0),
+                q("C", 100.0, 90.0, 0.0),
+                q("D", 100.0, 99.0, 20.0),
+                q("E", 100.0, 100.0, 1.0),
             ],
         };
         let m = snap.movers(1);

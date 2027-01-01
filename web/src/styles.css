@@ -311,7 +311,9 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 
 /* ---------- Footer ---------- */
-.footer { padding: 24px 20px 40px; font-size: 13px; border-top: 1px solid var(--border); }
+.footer { padding: 24px 20px 40px; font-size: 13px; border-top: 1px solid var(--border); max-width: 1180px; }
+.footer-link { color: var(--text); text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 3px; transition: text-decoration-color 0.2s; }
+.footer-link:hover { text-decoration-color: var(--accent); }
 
 /* ---------- Reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {

@@ -1,5 +1,3 @@
-//! HTTP routes. JSON API under `/api`, the dashboard everywhere else.
-
 mod market;
 mod securities;
 mod stream;
@@ -30,7 +28,7 @@ pub fn router(state: AppState, static_dir: Option<&Path>) -> Router {
     let mut app = Router::new().nest("/api", api);
 
     if let Some(dir) = static_dir.filter(|d| d.join("index.html").is_file()) {
-        // Unknown paths fall back to index.html so client-side routes like /stock/TNM work on reload.
+        // Unknown paths fall back to index.html so client-side routes like /stock/BETA work on reload.
         let spa = ServeDir::new(dir).fallback(ServeFile::new(dir.join("index.html")));
         app = app.fallback_service(spa);
     } else {

@@ -26,7 +26,6 @@ pub async fn health(State(state): State<AppState>) -> Json<Health> {
     })
 }
 
-/// The latest snapshot plus board-wide totals.
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
 pub struct MarketSummary {
     #[serde(flatten)]
