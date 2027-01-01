@@ -1,5 +1,3 @@
-//! API error type. Every error becomes a JSON body `{"error": "..."}` with a matching status code.
-
 use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};

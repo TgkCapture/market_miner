@@ -1,5 +1,3 @@
-//! Router tests. The first group runs without a database; the `sqlx::test` ones need Postgres.
-
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use chrono::{TimeZone, Utc};

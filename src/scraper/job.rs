@@ -1,5 +1,3 @@
-//! Background task: scrape on a timer, save new data and publish it to live subscribers.
-
 use std::time::Duration;
 
 use tokio::time::{MissedTickBehavior, interval};

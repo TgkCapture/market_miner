@@ -1,6 +1,3 @@
-//! Live updates over Server-Sent Events. Each event is a `market` event whose data is the
-//! same JSON as `GET /api/market/latest`. The current snapshot is sent as soon as a client connects.
-
 use std::convert::Infallible;
 use std::time::Duration;
 
