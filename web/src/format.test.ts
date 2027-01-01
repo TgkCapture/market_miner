@@ -4,24 +4,24 @@ import { withAlpha } from "./components/PriceChart";
 
 describe("format", () => {
   it("formats prices with two decimals and separators", () => {
-    expect(formatPrice(1774.99)).toBe("1,774.99");
+    expect(formatPrice(1234.56)).toBe("1,234.56");
     expect(formatPrice(17.4)).toBe("17.40");
   });
 
   it("signs changes with a real minus", () => {
-    expect(formatChange(1.87)).toBe("+1.87");
-    expect(formatChange(-0.78)).toBe("−0.78");
+    expect(formatChange(1.5)).toBe("+1.50");
+    expect(formatChange(-0.8)).toBe("−0.80");
     expect(formatChange(0)).toBe("0.00");
-    expect(formatPercent(0.9687)).toBe("+0.97%");
-    expect(formatPercent(-0.1742)).toBe("−0.17%");
+    expect(formatPercent(0.8991)).toBe("+0.90%");
+    expect(formatPercent(-0.2468)).toBe("−0.25%");
     expect(formatPercent(0)).toBe("0.00%");
     expect(formatPercent(-0.0006)).toBe("<0.01%");
     expect(formatPercent(0.004)).toBe("<0.01%");
   });
 
   it("formats kwacha compactly", () => {
-    expect(formatKwacha(2_022_471_000)).toBe("MK 2.02B");
-    expect(formatKwacha(640_060.54)).toBe("MK 640.06K");
+    expect(formatKwacha(1_234_567_890)).toBe("MK 1.23B");
+    expect(formatKwacha(123_456.78)).toBe("MK 123.46K");
   });
 
   it("classifies direction", () => {
