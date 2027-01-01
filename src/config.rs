@@ -10,6 +10,8 @@ pub const DEFAULT_MSE_URL: &str = "https://mse.co.mw/market/mainboard";
 
 /// Keeps the load on the exchange's small website negligible.
 pub const MIN_SCRAPE_INTERVAL_SECS: u64 = 300;
+/// Longer gaps could skip a day's after-close check.
+pub const MAX_SCRAPE_INTERVAL_SECS: u64 = 3600;
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -61,8 +63,12 @@ impl Config {
             &get,
             "SCRAPE_INTERVAL_SECS",
             "300",
-            |v| v.parse().ok().filter(|n| *n >= MIN_SCRAPE_INTERVAL_SECS),
-            "expected a whole number of seconds, at least 300",
+            |v| {
+                v.parse()
+                    .ok()
+                    .filter(|n| (MIN_SCRAPE_INTERVAL_SECS..=MAX_SCRAPE_INTERVAL_SECS).contains(n))
+            },
+            "expected a whole number of seconds from 300 to 3600",
         )?;
         let scraper_enabled = parse_or(
             &get,
@@ -228,6 +234,7 @@ mod tests {
         for (key, value) in [
             ("BIND_ADDR", "nope"),
             ("SCRAPE_INTERVAL_SECS", "299"),
+            ("SCRAPE_INTERVAL_SECS", "3601"),
             ("SCRAPE_INTERVAL_SECS", "abc"),
             ("SCRAPER_ENABLED", "maybe"),
             ("SCRAPE_SCHEDULE", "sometimes"),

@@ -109,7 +109,7 @@ Set in `.env` (see [`.env.example`](.env.example)) or the environment.
 |---|---|---|
 | `DATABASE_URL` | *(required)* | Postgres connection string. Docker Compose sets it for you |
 | `BIND_ADDR` | `0.0.0.0:8080` | Address the server listens on |
-| `SCRAPE_INTERVAL_SECS` | `300` | Seconds between scrapes (minimum 300, to keep the load on the MSE site negligible) |
+| `SCRAPE_INTERVAL_SECS` | `300` | Seconds between scrapes, from 300 to 3600. The minimum keeps the load on the MSE site negligible |
 | `SCRAPER_ENABLED` | `true` | Set to `false` to serve the API without scraping |
 | `SCRAPE_SCHEDULE` | `market` | `market` scrapes from 09:00 to 18:00 Malawi time on trading days, plus one check at 18:00 on other weekdays. `always` scrapes every interval |
 | `MARKET_HOLIDAYS` | *(none)* | Extra closures, comma-separated `YYYY-MM-DD[:Name]`. Use it for Eid al-Fitr, which is announced each year |
