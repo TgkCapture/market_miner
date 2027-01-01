@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMarket } from "../hooks/useMarket";
-import { formatAsOf } from "../format";
+import { closureReason, formatAsOf, sessionLabel } from "../format";
+import { useSession } from "../hooks/useSession";
 import type { Theme } from "../hooks/useTheme";
 
 export function Header({ theme, onToggleTheme }: { theme: Theme; onToggleTheme: () => void }) {
@@ -15,7 +16,7 @@ export function Header({ theme, onToggleTheme }: { theme: Theme; onToggleTheme: 
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const status = data?.status ?? "unknown";
+  const { session, nowMs } = useSession(connection === "live");
 
   return (
     <header className={`topbar ${scrolled ? "topbar-scrolled" : ""}`}>
@@ -35,8 +36,20 @@ export function Header({ theme, onToggleTheme }: { theme: Theme; onToggleTheme: 
               {formatAsOf(data.as_of)}
             </span>
           )}
-          {status !== "unknown" && (
-            <span className={`status status-${status}`}>Market {status}</span>
+          {session && (
+            <span className={`status status-${session.phase}`} title={closureReason(session) ?? undefined}>
+              {sessionLabel(session, nowMs)}
+            </span>
+          )}
+          {session?.exchange.disagrees && session.exchange.reported && (
+            <span className="session-hint" title="The MSE page's own status doesn't match the calendar">
+              Exchange reports {session.exchange.reported}
+            </span>
+          )}
+          {session && (session.data.behind || session.data.scrape_failing) && (
+            <span className="session-hint" title={session.data.scrape_failing ? "The last scrape failed" : `Expected prices for ${session.data.expected_session}`}>
+              Data may be delayed
+            </span>
           )}
           <span className={`live live-${connection}`} title={`Live updates: ${connection}`}>
             <span className="live-dot" />

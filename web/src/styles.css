@@ -122,7 +122,10 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
   font-weight: 550; text-transform: capitalize; white-space: nowrap;
 }
 .status-open { color: var(--up); }
-.status-closed { color: var(--text-muted); }
+.status-closed, .status-post_close { color: var(--text-muted); }
+.status-pre_open, .status-closing { color: var(--accent); }
+.session-hint { font-size: 12px; font-weight: 600; color: var(--down); white-space: nowrap; }
+@media (max-width: 700px) { .session-hint { display: none; } }
 .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--flat); }
 .live-live .live-dot { background: var(--up); box-shadow: 0 0 0 0 var(--up); animation: pulse 2s infinite; }
 .live-offline .live-dot { background: var(--down); }

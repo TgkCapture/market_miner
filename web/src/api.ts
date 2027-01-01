@@ -92,6 +92,34 @@ export interface Rankings {
   stale: string[];
 }
 
+export type Phase = "pre_open" | "open" | "closing" | "post_close" | "closed";
+
+export type Closure =
+  | { kind: "weekend" }
+  | { kind: "public_holiday"; name: string }
+  | { kind: "configured"; name: string | null };
+
+export interface PhaseWindow {
+  phase: Phase;
+  starts_at: string;
+  ends_at: string;
+}
+
+export interface Session {
+  now: string;
+  local_time: string;
+  phase: Phase;
+  local_date: string;
+  trading_day: boolean;
+  closure: Closure | null;
+  phase_ends_at: string;
+  next_open: string;
+  refresh_at: string;
+  schedule: { date: string; phases: PhaseWindow[] };
+  exchange: { reported: MarketStatus | null; disagrees: boolean };
+  data: { as_of: string | null; expected_session: string; behind: boolean; scrape_failing: boolean };
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -123,5 +151,6 @@ export const api = {
     getJson<SecurityStats>(`/api/securities/${encodeURIComponent(symbol)}/stats`, signal),
   performance: (period: Period, signal?: AbortSignal) =>
     getJson<Rankings>(`/api/market/performance?period=${period}`, signal),
+  session: (signal?: AbortSignal) => getJson<Session>("/api/market/session", signal),
   streamUrl: "/api/stream",
 };
