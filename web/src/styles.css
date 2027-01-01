@@ -119,7 +119,7 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
   display: inline-flex; align-items: center; gap: 6px;
   padding: 4px 10px; border-radius: 999px;
   border: 1px solid var(--border); background: var(--surface);
-  font-weight: 550; text-transform: capitalize; white-space: nowrap;
+  font-weight: 550; white-space: nowrap;
 }
 .status-open { color: var(--up); }
 .status-closed, .status-post_close { color: var(--text-muted); }
