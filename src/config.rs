@@ -4,6 +4,9 @@ use std::time::Duration;
 
 pub const DEFAULT_MSE_URL: &str = "https://mse.co.mw/market/mainboard";
 
+/// Keeps the load on the exchange's small website negligible.
+pub const MIN_SCRAPE_INTERVAL_SECS: u64 = 300;
+
 #[derive(Debug, Clone)]
 pub struct Config {
     pub database_url: String,
@@ -46,8 +49,8 @@ impl Config {
             &get,
             "SCRAPE_INTERVAL_SECS",
             "300",
-            |v| v.parse().ok().filter(|n| *n >= 10),
-            "expected a whole number of seconds, at least 10",
+            |v| v.parse().ok().filter(|n| *n >= MIN_SCRAPE_INTERVAL_SECS),
+            "expected a whole number of seconds, at least 300",
         )?;
         let scraper_enabled = parse_or(
             &get,
@@ -125,12 +128,12 @@ mod tests {
         let cfg = Config::from_lookup(lookup(&[
             ("DATABASE_URL", "postgres://x"),
             ("BIND_ADDR", "127.0.0.1:9000"),
-            ("SCRAPE_INTERVAL_SECS", "60"),
+            ("SCRAPE_INTERVAL_SECS", "600"),
             ("SCRAPER_ENABLED", "off"),
         ]))
         .unwrap();
         assert_eq!(cfg.bind_addr.port(), 9000);
-        assert_eq!(cfg.scrape_interval, Duration::from_secs(60));
+        assert_eq!(cfg.scrape_interval, Duration::from_secs(600));
         assert!(!cfg.scraper_enabled);
     }
 
@@ -138,7 +141,7 @@ mod tests {
     fn rejects_bad_values() {
         for (key, value) in [
             ("BIND_ADDR", "nope"),
-            ("SCRAPE_INTERVAL_SECS", "5"),
+            ("SCRAPE_INTERVAL_SECS", "299"),
             ("SCRAPE_INTERVAL_SECS", "abc"),
             ("SCRAPER_ENABLED", "maybe"),
         ] {

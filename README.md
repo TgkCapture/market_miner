@@ -102,7 +102,7 @@ Set in `.env` (see [`.env.example`](.env.example)) or the environment.
 |---|---|---|
 | `DATABASE_URL` | *(required)* | Postgres connection string. Docker Compose sets it for you |
 | `BIND_ADDR` | `0.0.0.0:8080` | Address the server listens on |
-| `SCRAPE_INTERVAL_SECS` | `300` | Seconds between scrapes (minimum 10) |
+| `SCRAPE_INTERVAL_SECS` | `300` | Seconds between scrapes (minimum 300, to keep the load on the MSE site negligible) |
 | `SCRAPER_ENABLED` | `true` | Set to `false` to serve the API without scraping |
 | `MSE_URL` | `https://mse.co.mw/market/mainboard` | Page to scrape |
 | `STATIC_DIR` | `web/dist` | Built dashboard to serve at `/` |
