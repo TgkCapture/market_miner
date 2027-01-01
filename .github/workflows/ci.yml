@@ -6,6 +6,21 @@ on:
   pull_request:
 
 jobs:
+  conventions:
+    name: Conventions
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: PR title is a conventional commit
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: printf '%s\n' "$TITLE" | bash scripts/lint-commit.sh -
+      - name: Report added comments
+        run: bash scripts/comment-guard.sh "origin/${{ github.base_ref }}...HEAD" --github
+
   server:
     name: Server (Rust)
     runs-on: ubuntu-latest
@@ -23,8 +38,9 @@ jobs:
       DATABASE_URL: postgres://market_miner:market_miner@localhost:5432/market_miner
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.89.0
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --check
