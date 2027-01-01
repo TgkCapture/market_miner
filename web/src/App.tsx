@@ -31,7 +31,9 @@ export function App() {
         </Routes>
       </div>
       <footer className="container footer muted">
-        Data from the Malawi Stock Exchange website. Not investment advice.
+        Market data © <a href="https://mse.co.mw" target="_blank" rel="noopener noreferrer" className="footer-link">Malawi Stock Exchange</a>,
+        for personal, non-commercial use. Provided as is, may be delayed. Not investment advice.
+        Market Miner is not affiliated with the Malawi Stock Exchange.
       </footer>
     </MarketContext.Provider>
   );
