@@ -5,9 +5,11 @@ use axum::extract::{Query, State};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+use crate::db;
 use crate::error::{ApiResult, AppError};
 use crate::market::{MarketSnapshot, Movers};
 use crate::state::{AppState, ScrapeStatus};
+use crate::stats::{self, Performance, Period};
 
 #[derive(Serialize)]
 pub struct Health {
@@ -35,6 +37,7 @@ pub struct MarketSummary {
     pub advancers: usize,
     pub decliners: usize,
     pub unchanged: usize,
+    pub untraded: usize,
 }
 
 impl MarketSummary {
@@ -46,6 +49,7 @@ impl MarketSummary {
             advancers: count(|c| c > 0.0),
             decliners: count(|c| c < 0.0),
             unchanged: count(|c| c == 0.0),
+            untraded: snapshot.quotes.iter().filter(|q| q.volume == 0.0).count(),
             snapshot: snapshot.clone(),
         }
     }
@@ -72,4 +76,75 @@ pub async fn movers(
 ) -> ApiResult<Json<Movers>> {
     let limit = q.limit.unwrap_or(5).clamp(1, 50);
     Ok(Json(current(&state).await?.movers(limit)))
+}
+
+#[derive(Deserialize)]
+pub struct PerformanceQuery {
+    period: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct Ranked {
+    symbol: String,
+    #[serde(flatten)]
+    performance: Performance,
+}
+
+#[derive(Serialize)]
+pub struct Rankings {
+    period: Period,
+    rankings: Vec<Ranked>,
+    insufficient_history: Vec<String>,
+    stale: Vec<String>,
+}
+
+pub async fn performance(
+    State(state): State<AppState>,
+    Query(q): Query<PerformanceQuery>,
+) -> ApiResult<Json<Rankings>> {
+    let period = match q.period.as_deref() {
+        None => Period::Month,
+        Some(p) => Period::parse(p).ok_or_else(|| {
+            let allowed: Vec<_> = Period::ALL.iter().map(|p| p.as_str()).collect();
+            AppError::BadRequest(format!(
+                "unknown period {p:?}; use one of {}",
+                allowed.join(", ")
+            ))
+        })?,
+    };
+
+    let all = db::daily_series(&state.pool, None).await?;
+    let latest = all
+        .iter()
+        .filter_map(|(_, s)| s.last())
+        .map(|d| d.date)
+        .max();
+    let mut rankings = Vec::new();
+    let mut insufficient_history = Vec::new();
+    let mut stale = Vec::new();
+    for (symbol, series) in all {
+        if series.last().map(|d| d.date) != latest {
+            stale.push(symbol);
+            continue;
+        }
+        match stats::performance(&series, period) {
+            Some(performance) => rankings.push(Ranked {
+                symbol,
+                performance,
+            }),
+            None => insufficient_history.push(symbol),
+        }
+    }
+    rankings.sort_by(|a, b| {
+        b.performance
+            .change_pct
+            .total_cmp(&a.performance.change_pct)
+            .then_with(|| a.symbol.cmp(&b.symbol))
+    });
+    Ok(Json(Rankings {
+        period,
+        rankings,
+        insufficient_history,
+        stale,
+    }))
 }
