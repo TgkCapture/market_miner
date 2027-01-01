@@ -64,6 +64,12 @@ mse.co.mw ──scrape every 5 min──▶ parser ──▶ Postgres (securitie
 | [`src/market.rs`](src/market.rs) | Core types and calculations (change, movers) |
 | [`web/`](web) | React + TypeScript dashboard (Vite) |
 
+**About the session clock:** it follows the MSE's published schedule (pre-open 09:00, open 09:30 to 14:30, closing
+to 15:00, post-close to 17:00, Malawi time) and Malawi public holidays, with weekend holidays moved to the next
+weekday. The MSE doesn't publish its holiday list, so the built-in holidays are an assumption: add closures such as
+Eid al-Fitr with `MARKET_HOLIDAYS`, and reopen a holiday with `MARKET_TRADING_DAYS`. The scraper still checks once after
+18:00 on every weekday, so a wrong holiday never loses a day's prices.
+
 **About stats:** they use one close per trading day (the day's last snapshot, in Malawi time) and only the history
 this instance has recorded. A return appears once the history reaches back far enough, so 1Y needs a year of data.
 In the performance ranking, securities without enough history are listed under `insufficient_history`, and ones
@@ -82,6 +88,7 @@ All responses are JSON. Errors look like `{"error": "..."}`.
 | `GET /api/market/latest` | Latest snapshot: every quote, plus totals, advancers/decliners and how many didn't trade |
 | `GET /api/market/movers?limit=5` | Top gainers, losers and most traded |
 | `GET /api/market/performance?period=1m` | Every security ranked by return over `1w`, `1m`, `3m`, `ytd`, `1y` or `all` |
+| `GET /api/market/session` | Session phase (pre-open, open, closing, post-close, closed), why the market is closed, the next open, the day's schedule, whether the data is behind, and whether the exchange's own status disagrees with the calendar |
 | `GET /api/securities` | All securities with first/last seen and data point counts |
 | `GET /api/securities/{symbol}` | One security and its latest quote |
 | `GET /api/securities/{symbol}/history?from=&to=&limit=` | Price history, oldest first. `from`/`to` are RFC 3339 timestamps |
@@ -102,8 +109,11 @@ Set in `.env` (see [`.env.example`](.env.example)) or the environment.
 |---|---|---|
 | `DATABASE_URL` | *(required)* | Postgres connection string. Docker Compose sets it for you |
 | `BIND_ADDR` | `0.0.0.0:8080` | Address the server listens on |
-| `SCRAPE_INTERVAL_SECS` | `300` | Seconds between scrapes (minimum 10) |
+| `SCRAPE_INTERVAL_SECS` | `300` | Seconds between scrapes, from 300 to 3600. The minimum keeps the load on the MSE site negligible |
 | `SCRAPER_ENABLED` | `true` | Set to `false` to serve the API without scraping |
+| `SCRAPE_SCHEDULE` | `market` | `market` scrapes from 09:00 to 18:00 Malawi time on trading days, plus one check at 18:00 on other weekdays. `always` scrapes every interval |
+| `MARKET_HOLIDAYS` | *(none)* | Extra closures, comma-separated `YYYY-MM-DD[:Name]`. Use it for Eid al-Fitr, which is announced each year |
+| `MARKET_TRADING_DAYS` | *(none)* | Comma-separated weekdays on which the MSE trades despite a built-in public holiday |
 | `MSE_URL` | `https://mse.co.mw/market/mainboard` | Page to scrape |
 | `STATIC_DIR` | `web/dist` | Built dashboard to serve at `/` |
 | `RUST_LOG` | `market_miner=info,tower_http=info` | Log filter |

@@ -2,6 +2,7 @@ use anyhow::Context;
 use tracing_subscriber::EnvFilter;
 
 use market_miner::config::Config;
+use market_miner::scraper::schedule::ScrapePlan;
 use market_miner::scraper::{MseClient, job};
 use market_miner::state::AppState;
 use market_miner::{api, db};
@@ -25,7 +26,7 @@ async fn main() -> anyhow::Result<()> {
         .await
         .context("running database migrations")?;
 
-    let state = AppState::new(pool);
+    let state = AppState::new(pool).with_calendar(config.calendar.clone());
     if let Some(snapshot) = db::latest_snapshot(&state.pool).await? {
         tracing::info!(as_of = %snapshot.as_of, "loaded latest snapshot from the database");
         state.publish(snapshot).await;
@@ -33,8 +34,12 @@ async fn main() -> anyhow::Result<()> {
 
     if config.scraper_enabled {
         let client = MseClient::new(&config.mse_url)?;
-        tracing::info!(url = %config.mse_url, every = ?config.scrape_interval, "starting scraper");
-        tokio::spawn(job::run(state.clone(), client, config.scrape_interval));
+        let plan = ScrapePlan {
+            schedule: config.scrape_schedule,
+            interval: config.scrape_interval,
+        };
+        tracing::info!(url = %config.mse_url, ?plan, "starting scraper");
+        tokio::spawn(job::run(state.clone(), client, plan));
     } else {
         tracing::warn!("scraper disabled (SCRAPER_ENABLED=false)");
     }

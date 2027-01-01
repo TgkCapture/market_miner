@@ -2,7 +2,16 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use chrono::NaiveDate;
+
+use crate::calendar::MarketCalendar;
+
 pub const DEFAULT_MSE_URL: &str = "https://mse.co.mw/market/mainboard";
+
+/// Keeps the load on the exchange's small website negligible.
+pub const MIN_SCRAPE_INTERVAL_SECS: u64 = 300;
+/// Longer gaps could skip a day's after-close check.
+pub const MAX_SCRAPE_INTERVAL_SECS: u64 = 3600;
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -12,6 +21,14 @@ pub struct Config {
     pub scrape_interval: Duration,
     pub scraper_enabled: bool,
     pub static_dir: PathBuf,
+    pub scrape_schedule: ScrapeSchedule,
+    pub calendar: MarketCalendar,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScrapeSchedule {
+    Market,
+    Always,
 }
 
 #[derive(Debug, thiserror::Error, PartialEq)]
@@ -46,8 +63,12 @@ impl Config {
             &get,
             "SCRAPE_INTERVAL_SECS",
             "300",
-            |v| v.parse().ok().filter(|n| *n >= 10),
-            "expected a whole number of seconds, at least 10",
+            |v| {
+                v.parse()
+                    .ok()
+                    .filter(|n| (MIN_SCRAPE_INTERVAL_SECS..=MAX_SCRAPE_INTERVAL_SECS).contains(n))
+            },
+            "expected a whole number of seconds from 300 to 3600",
         )?;
         let scraper_enabled = parse_or(
             &get,
@@ -56,6 +77,38 @@ impl Config {
             parse_bool,
             "expected true or false",
         )?;
+
+        let scrape_schedule = parse_or(
+            &get,
+            "SCRAPE_SCHEDULE",
+            "market",
+            |v| match v.to_ascii_lowercase().as_str() {
+                "market" => Some(ScrapeSchedule::Market),
+                "always" => Some(ScrapeSchedule::Always),
+                _ => None,
+            },
+            "expected market or always",
+        )?;
+        let holidays = parse_or(
+            &get,
+            "MARKET_HOLIDAYS",
+            "",
+            parse_holidays,
+            "expected comma-separated YYYY-MM-DD dates, each optionally followed by :Name",
+        )?;
+        let trading_days = parse_or(
+            &get,
+            "MARKET_TRADING_DAYS",
+            "",
+            |v| parse_holidays(v).map(|days| days.into_iter().map(|(d, _)| d).collect::<Vec<_>>()),
+            "expected comma-separated YYYY-MM-DD dates",
+        )?;
+        let calendar =
+            MarketCalendar::new(holidays, trading_days).map_err(|_| ConfigError::Invalid {
+                key: "MARKET_TRADING_DAYS",
+                value: get("MARKET_TRADING_DAYS").unwrap_or_default(),
+                reason: "trading days must be weekdays and must not also be in MARKET_HOLIDAYS",
+            })?;
 
         Ok(Self {
             database_url,
@@ -66,6 +119,8 @@ impl Config {
             static_dir: get("STATIC_DIR")
                 .unwrap_or_else(|| "web/dist".to_string())
                 .into(),
+            scrape_schedule,
+            calendar,
         })
     }
 }
@@ -79,6 +134,20 @@ fn parse_or<T>(
 ) -> Result<T, ConfigError> {
     let value = get(key).unwrap_or_else(|| default.to_string());
     parse(value.trim()).ok_or(ConfigError::Invalid { key, value, reason })
+}
+
+fn parse_holidays(v: &str) -> Option<Vec<(NaiveDate, Option<String>)>> {
+    v.split(',')
+        .map(str::trim)
+        .filter(|item| !item.is_empty())
+        .map(|item| {
+            let (date, name) = match item.split_once(':') {
+                Some((date, name)) => (date, Some(name.trim()).filter(|n| !n.is_empty())),
+                None => (item, None),
+            };
+            Some((date.trim().parse().ok()?, name.map(str::to_string)))
+        })
+        .collect()
 }
 
 fn parse_bool(v: &str) -> Option<bool> {
@@ -118,6 +187,8 @@ mod tests {
         assert_eq!(cfg.scrape_interval, Duration::from_secs(300));
         assert!(cfg.scraper_enabled);
         assert_eq!(cfg.static_dir, PathBuf::from("web/dist"));
+        assert_eq!(cfg.scrape_schedule, ScrapeSchedule::Market);
+        assert_eq!(cfg.calendar, MarketCalendar::default());
     }
 
     #[test]
@@ -125,22 +196,50 @@ mod tests {
         let cfg = Config::from_lookup(lookup(&[
             ("DATABASE_URL", "postgres://x"),
             ("BIND_ADDR", "127.0.0.1:9000"),
-            ("SCRAPE_INTERVAL_SECS", "60"),
+            ("SCRAPE_INTERVAL_SECS", "600"),
             ("SCRAPER_ENABLED", "off"),
         ]))
         .unwrap();
         assert_eq!(cfg.bind_addr.port(), 9000);
-        assert_eq!(cfg.scrape_interval, Duration::from_secs(60));
+        assert_eq!(cfg.scrape_interval, Duration::from_secs(600));
         assert!(!cfg.scraper_enabled);
+    }
+
+    #[test]
+    fn reads_schedule_and_calendar() {
+        let cfg = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("SCRAPE_SCHEDULE", "Always"),
+            ("MARKET_HOLIDAYS", "2027-03-10:Eid al-Fitr, 2027-11-02"),
+            ("MARKET_TRADING_DAYS", "2027-10-15"),
+        ]))
+        .unwrap();
+        assert_eq!(cfg.scrape_schedule, ScrapeSchedule::Always);
+        let date = |s: &str| s.parse::<NaiveDate>().unwrap();
+        assert_eq!(
+            cfg.calendar,
+            MarketCalendar::new(
+                [
+                    (date("2027-03-10"), Some("Eid al-Fitr".into())),
+                    (date("2027-11-02"), None)
+                ],
+                [date("2027-10-15")],
+            )
+            .unwrap()
+        );
     }
 
     #[test]
     fn rejects_bad_values() {
         for (key, value) in [
             ("BIND_ADDR", "nope"),
-            ("SCRAPE_INTERVAL_SECS", "5"),
+            ("SCRAPE_INTERVAL_SECS", "299"),
+            ("SCRAPE_INTERVAL_SECS", "3601"),
             ("SCRAPE_INTERVAL_SECS", "abc"),
             ("SCRAPER_ENABLED", "maybe"),
+            ("SCRAPE_SCHEDULE", "sometimes"),
+            ("MARKET_HOLIDAYS", "2027-13-01"),
+            ("MARKET_TRADING_DAYS", "2027-01-02"),
         ] {
             let err =
                 Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x"), (key, value)]))
@@ -150,5 +249,18 @@ mod tests {
                 "{key}={value}"
             );
         }
+
+        let overlap = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("MARKET_HOLIDAYS", "2027-01-04"),
+            ("MARKET_TRADING_DAYS", "2027-01-04"),
+        ]));
+        assert!(matches!(
+            overlap,
+            Err(ConfigError::Invalid {
+                key: "MARKET_TRADING_DAYS",
+                ..
+            })
+        ));
     }
 }
