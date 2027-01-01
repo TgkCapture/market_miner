@@ -22,6 +22,7 @@ export interface MarketSummary {
   advancers: number;
   decliners: number;
   unchanged: number;
+  untraded: number;
 }
 
 export interface Security {
@@ -51,6 +52,46 @@ export interface History {
   points: HistoryPoint[];
 }
 
+export type Period = "1w" | "1m" | "3m" | "ytd" | "1y" | "all";
+
+export interface Performance {
+  period: Period;
+  from: string;
+  from_close: number;
+  change: number;
+  change_pct: number;
+}
+
+export interface PricePoint {
+  date: string;
+  close: number;
+}
+
+export interface SecurityStats {
+  symbol: string;
+  date: string;
+  close: number;
+  first_session: string;
+  sessions_recorded: number;
+  high_52w: PricePoint;
+  low_52w: PricePoint;
+  all_time_high: PricePoint;
+  all_time_low: PricePoint;
+  performance: Performance[];
+  recent_sessions: number;
+  sessions_traded: number;
+  avg_volume: number;
+  avg_turnover: number;
+  last_traded: string | null;
+}
+
+export interface Rankings {
+  period: Period;
+  rankings: (Performance & { symbol: string })[];
+  insufficient_history: string[];
+  stale: string[];
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -78,5 +119,9 @@ export const api = {
     if (from) params.set("from", from.toISOString());
     return getJson<History>(`/api/securities/${encodeURIComponent(symbol)}/history?${params}`, signal);
   },
+  stats: (symbol: string, signal?: AbortSignal) =>
+    getJson<SecurityStats>(`/api/securities/${encodeURIComponent(symbol)}/stats`, signal),
+  performance: (period: Period, signal?: AbortSignal) =>
+    getJson<Rankings>(`/api/market/performance?period=${period}`, signal),
   streamUrl: "/api/stream",
 };

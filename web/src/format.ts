@@ -40,6 +40,11 @@ export function formatAsOf(iso: string): string {
   }).format(new Date(iso));
 }
 
+export function formatDate(isoDate: string): string {
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
+    .format(new Date(`${isoDate}T00:00:00Z`));
+}
+
 /** "just now", "5 min ago", "3 h ago", "2 d ago". */
 export function timeAgo(iso: string, now: Date = new Date()): string {
   const secs = Math.max(0, Math.round((now.getTime() - new Date(iso).getTime()) / 1000));

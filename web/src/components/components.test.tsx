@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import type { MarketSummary, Quote } from "../api";
 import { MarketTable, sortQuotes } from "./MarketTable";
 import { Movers, topMovers } from "./Movers";
+import { PerformanceStrip } from "./PerformanceStrip";
 import { StatStrip } from "./StatStrip";
 
 const q = (symbol: string, open: number, close: number, turnover: number): Quote => ({
@@ -75,9 +76,27 @@ describe("StatStrip", () => {
       advancers: 1,
       decliners: 1,
       unchanged: 1,
+      untraded: 1,
     };
     render(<StatStrip data={data} />);
     expect(screen.getByText("MK 2.34B")).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "1 up, 1 unchanged, 1 down" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "1 up, 1 unchanged, 1 down, 1 not traded" })).toBeInTheDocument();
+    expect(screen.getByText("1 of 3 didn't trade")).toBeInTheDocument();
+  });
+});
+
+describe("PerformanceStrip", () => {
+  it("shows each period and marks ones without enough history", () => {
+    render(
+      <PerformanceStrip
+        performance={[
+          { period: "1w", from: "2026-11-13", from_close: 95, change: 5, change_pct: 5.2632 },
+          { period: "ytd", from: "2025-12-31", from_close: 110, change: -10, change_pct: -9.0909 },
+        ]}
+      />,
+    );
+    expect(screen.getByTitle("Since 13 Nov 2026")).toHaveTextContent("+5.26%");
+    expect(screen.getByTitle("Since 31 Dec 2025")).toHaveTextContent("−9.09%");
+    expect(screen.getAllByTitle("Not enough history yet")).toHaveLength(4);
   });
 });

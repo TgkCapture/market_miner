@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api, type History, type SecurityDetail } from "../api";
+import { api, type History, type SecurityDetail, type SecurityStats } from "../api";
 import { useMarket } from "../hooks/useMarket";
 import { useReveal } from "../hooks/useReveal";
 import type { Theme } from "../hooks/useTheme";
-import { formatAsOf, formatChange, formatKwacha, formatNumber, formatPercent, formatPrice } from "../format";
+import { formatAsOf, formatChange, formatDate, formatKwacha, formatNumber, formatPercent, formatPrice } from "../format";
 import { ChangePill } from "../components/Change";
+import { PerformanceStrip } from "../components/PerformanceStrip";
 import { PriceChart } from "../components/PriceChart";
 import { Skeleton } from "../components/Skeleton";
 
@@ -24,9 +25,9 @@ export function Stock({ theme }: { theme: Theme }) {
   const { data: market } = useMarket();
   const [detail, setDetail] = useState<SecurityDetail | null>(null);
   const [history, setHistory] = useState<History | null>(null);
+  const [stats, setStats] = useState<{ symbol: string; data: SecurityStats | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [range, setRange] = useState<Range>("All");
-  useReveal(detail !== null);
 
   // The live snapshot keeps the headline price current without refetching.
   const liveQuote = market?.quotes.find((q) => q.symbol === symbol.toUpperCase()) ?? null;
@@ -50,6 +51,23 @@ export function Stock({ theme }: { theme: Theme }) {
     api.history(symbol, from, controller.signal).then(setHistory).catch(() => {});
     return () => controller.abort();
   }, [symbol, range, market?.as_of]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const key = symbol.toUpperCase();
+    api
+      .stats(symbol, controller.signal)
+      .then((data) => setStats({ symbol: key, data }))
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setStats((prev) => (prev?.symbol === key && prev.data ? prev : { symbol: key, data: null }));
+      });
+    return () => controller.abort();
+  }, [symbol, market?.as_of]);
+
+  const current = stats?.symbol === symbol.toUpperCase() ? stats.data : undefined;
+  useReveal(`${detail !== null}-${current != null}`);
+  const stat = (show: (s: SecurityStats) => string) => (current === undefined ? null : current ? show(current) : "—");
 
   const rangeChange = useMemo(() => {
     const pts = history?.points ?? [];
@@ -122,12 +140,18 @@ export function Stock({ theme }: { theme: Theme }) {
         )}
       </section>
 
+      {current && <PerformanceStrip performance={current.performance} />}
+
       <section className="facts">
         {[
           ["Previous close", quote && formatPrice(quote.open)],
           ["Close", quote && formatPrice(quote.close)],
           ["Volume", quote && formatNumber(quote.volume)],
           ["Turnover", quote && formatKwacha(quote.turnover)],
+          ["52-week range", stat((s) => `${formatPrice(s.low_52w.close)} – ${formatPrice(s.high_52w.close)}`)],
+          ["Avg daily volume", stat((s) => formatNumber(s.avg_volume))],
+          ["Sessions traded", stat((s) => `${s.sessions_traded} of last ${s.recent_sessions}`)],
+          ["Last traded", stat((s) => (s.last_traded ? formatDate(s.last_traded) : "Not yet"))],
           ["ISIN", detail?.isin ?? "—"],
           ["Tracked since", detail?.first_seen ? formatAsOf(detail.first_seen) : "—"],
           ["Data points", detail ? formatNumber(detail.data_points) : null],
