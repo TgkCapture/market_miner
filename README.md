@@ -11,8 +11,28 @@ Postgres, and serves the data through a JSON API, a live update stream and a web
 - **Live**: Server-Sent Events push each new snapshot to connected clients.
 - **Dashboard**: market overview, movers, sortable board and per-stock charts, in light and dark themes.
 
-> Data comes from the MSE website and may be delayed or incomplete. This project is not affiliated with the
-> Malawi Stock Exchange and is not investment advice.
+> Market Miner is not affiliated with the Malawi Stock Exchange and is not investment advice.
+> Read [Data and terms of use](#data-and-terms-of-use) before running it.
+
+## Data and terms of use
+
+This repository contains **code only**. It ships no market data. When you run it, it reads prices from the MSE
+website, and that data is copyright of the Malawi Stock Exchange and covered by the
+[website's terms](https://mse.co.mw). In summary, those terms say:
+
+- Access to and use of the website and its data is for **personal and non-commercial use only**.
+- The data may not be copied, republished or redistributed for any commercial purpose or for profit.
+  Anyone who wants to use it commercially must first contact the Exchange and sign a data agreement.
+- The data is provided "as is", with no guarantee of accuracy, timeliness or completeness.
+
+**You are responsible for how you use the data.** In practice:
+
+- Running Market Miner for yourself is the intended use.
+- **Don't** run a public instance, or publish the database or exports of it, without permission from the MSE.
+- **Don't** commit scraped data or copies of MSE pages to this repository. Test fixtures are synthetic.
+- Keep the default scrape interval (5 minutes) or longer, so the load on the MSE website stays negligible.
+
+This summary is not legal advice. The terms on the MSE website take precedence.
 
 ## Quick start
 
@@ -37,7 +57,7 @@ mse.co.mw ──scrape every 5 min──▶ parser ──▶ Postgres (securitie
 
 | Path | What's there |
 |---|---|
-| [`src/scraper/parse.rs`](src/scraper/parse.rs) | HTML → snapshot. Pure functions, tested against a saved copy of the real page |
+| [`src/scraper/parse.rs`](src/scraper/parse.rs) | HTML → snapshot. Pure functions, tested against a synthetic fixture |
 | [`src/scraper/job.rs`](src/scraper/job.rs) | The timed scrape → save → publish loop |
 | [`src/db.rs`](src/db.rs) | All SQL. Schema in [`migrations/`](migrations) |
 | [`src/api/`](src/api) | Axum routes and the SSE stream |
@@ -112,8 +132,9 @@ npm test
 
 ### Tests
 
-- **Parser**: runs against [`tests/fixtures/mainboard.html`](tests/fixtures/mainboard.html), a trimmed copy of the
-  real page. If MSE changes its layout, update the fixture and the parser together.
+- **Parser**: runs against [`tests/fixtures/mainboard.html`](tests/fixtures/mainboard.html), which copies the
+  real page's markup with made-up symbols and numbers. If MSE changes its layout, update the fixture's markup
+  and the parser together, and keep the data fake.
 - **Database and API**: use `#[sqlx::test]`, which creates a throwaway database for each test from `DATABASE_URL`.
 - **Dashboard**: Vitest and Testing Library.
 

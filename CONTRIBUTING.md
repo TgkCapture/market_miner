@@ -21,12 +21,16 @@ cd web && npm install && npm test             # run the dashboard tests
 
 CI runs all of the above on every pull request.
 
-## Scraping politely
+## Scraping politely, and the data
 
 The scraper reads a public page on a small exchange's website. Keep the default interval (5 minutes) or longer,
 and don't add features that send many requests in a short time.
 
+MSE market data is copyrighted and licensed for personal, non-commercial use (see the README, "Data and terms
+of use"). Don't commit scraped data, database dumps or copies of MSE pages. Test fixtures must use made-up data.
+
 ## Reporting a bug
 
 Please include what you expected, what happened, and the relevant lines from `docker compose logs app`.
-If the scraper broke because the MSE page changed, attaching the page's HTML helps a lot.
+If the scraper broke because the MSE page changed, describe the new markup (tag and class names). Don't paste
+the full page.
