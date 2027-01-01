@@ -8,7 +8,8 @@ JSON API and an SSE stream, and ships a React dashboard that the Rust binary ser
 | Path | Role |
 |---|---|
 | `src/scraper/parse.rs` | HTML to `MarketSnapshot`. Pure, no I/O. Tested against `tests/fixtures/mainboard.html` |
-| `src/scraper/job.rs` | Timer loop: fetch, save, publish |
+| `src/scraper/job.rs` | Scrape loop: wait for the next scheduled time, then fetch, save, publish |
+| `src/scraper/schedule.rs` | Pure: when the next scrape is due, from the calendar and the interval |
 | `src/db.rs` | All SQL. Nothing else touches the database |
 | `src/state.rs` | In-memory latest snapshot, scrape status, broadcast channel |
 | `src/api/` | Axum routes under `/api`, SSE at `/api/stream`, SPA fallback for the dashboard |

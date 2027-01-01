@@ -6,7 +6,7 @@ use serde::Serialize;
 /// Malawi has no daylight saving time, so a fixed offset is exact all year.
 pub const MALAWI_OFFSET_SECS: i32 = 2 * 3600;
 
-const PRE_OPEN: u32 = 9 * 60;
+pub const PRE_OPEN: u32 = 9 * 60;
 const OPEN: u32 = 9 * 60 + 30;
 const CLOSING: u32 = 14 * 60 + 30;
 const POST_CLOSE: u32 = 15 * 60;

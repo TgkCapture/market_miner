@@ -1,5 +1,6 @@
 pub mod job;
 pub mod parse;
+pub mod schedule;
 
 use std::time::Duration;
 

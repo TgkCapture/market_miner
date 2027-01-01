@@ -5,6 +5,7 @@ use serde::Serialize;
 use sqlx::PgPool;
 use tokio::sync::{RwLock, broadcast};
 
+use crate::calendar::MarketCalendar;
 use crate::market::MarketSnapshot;
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -17,6 +18,7 @@ pub struct ScrapeStatus {
 #[derive(Clone)]
 pub struct AppState {
     pub pool: PgPool,
+    pub calendar: Arc<MarketCalendar>,
     inner: Arc<Inner>,
 }
 
@@ -31,12 +33,18 @@ impl AppState {
         let (updates, _) = broadcast::channel(16);
         Self {
             pool,
+            calendar: Arc::default(),
             inner: Arc::new(Inner {
                 snapshot: RwLock::new(None),
                 scrape: RwLock::new(ScrapeStatus::default()),
                 updates,
             }),
         }
+    }
+
+    pub fn with_calendar(mut self, calendar: MarketCalendar) -> Self {
+        self.calendar = Arc::new(calendar);
+        self
     }
 
     pub async fn snapshot(&self) -> Option<Arc<MarketSnapshot>> {
