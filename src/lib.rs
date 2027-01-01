@@ -8,3 +8,4 @@ pub mod error;
 pub mod market;
 pub mod scraper;
 pub mod state;
+pub mod stats;

@@ -23,7 +23,7 @@ export function StatStrip({ data }: { data: MarketSummary }) {
       <div className="card stat stat-breadth reveal">
         <span className="stat-label">Breadth</span>
         <div className="breadth" role="img"
-          aria-label={`${data.advancers} up, ${data.unchanged} unchanged, ${data.decliners} down`}>
+          aria-label={`${data.advancers} up, ${data.unchanged} unchanged, ${data.decliners} down, ${data.untraded} not traded`}>
           <span className="breadth-up" style={{ width: pct(data.advancers) }} />
           <span className="breadth-flat" style={{ width: pct(data.unchanged) }} />
           <span className="breadth-down" style={{ width: pct(data.decliners) }} />
@@ -33,6 +33,7 @@ export function StatStrip({ data }: { data: MarketSummary }) {
           <span className="muted">• {data.unchanged}</span>
           <span className="text-down">▼ {data.decliners}</span>
         </div>
+        <span className="breadth-note muted">{data.untraded} of {data.quotes.length} didn't trade</span>
       </div>
     </section>
   );

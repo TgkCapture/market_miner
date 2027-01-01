@@ -7,6 +7,7 @@ use crate::db::{self, HistoryPoint, Security};
 use crate::error::{ApiResult, AppError};
 use crate::market::Quote;
 use crate::state::AppState;
+use crate::stats::{self, SecurityStats};
 
 pub async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<Security>>> {
     Ok(Json(db::list_securities(&state.pool).await?))
@@ -73,4 +74,24 @@ pub async fn history(
         symbol: security.symbol,
         points,
     }))
+}
+
+#[derive(Serialize)]
+pub struct StatsResponse {
+    symbol: String,
+    #[serde(flatten)]
+    stats: SecurityStats,
+}
+
+pub async fn stats(
+    State(state): State<AppState>,
+    Path(symbol): Path<String>,
+) -> ApiResult<Json<StatsResponse>> {
+    let not_found = || AppError::NotFound(format!("unknown symbol {symbol:?}"));
+    let (symbol, series) = db::daily_series(&state.pool, Some(&symbol))
+        .await?
+        .pop()
+        .ok_or_else(not_found)?;
+    let stats = stats::security_stats(&series).ok_or_else(not_found)?;
+    Ok(Json(StatsResponse { symbol, stats }))
 }

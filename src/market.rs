@@ -113,7 +113,7 @@ pub struct Movers {
     pub most_traded: Vec<Quote>,
 }
 
-fn round(value: f64, places: i32) -> f64 {
+pub(crate) fn round(value: f64, places: i32) -> f64 {
     let factor = 10f64.powi(places);
     (value * factor).round() / factor
 }

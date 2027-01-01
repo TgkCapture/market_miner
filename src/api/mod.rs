@@ -18,9 +18,11 @@ pub fn router(state: AppState, static_dir: Option<&Path>) -> Router {
         .route("/health", get(market::health))
         .route("/market/latest", get(market::latest))
         .route("/market/movers", get(market::movers))
+        .route("/market/performance", get(market::performance))
         .route("/securities", get(securities::list))
         .route("/securities/{symbol}", get(securities::detail))
         .route("/securities/{symbol}/history", get(securities::history))
+        .route("/securities/{symbol}/stats", get(securities::stats))
         .route("/stream", get(stream::stream))
         .fallback(|| async { AppError::NotFound("no such endpoint".into()) })
         .with_state(state);

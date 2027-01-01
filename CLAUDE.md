@@ -13,6 +13,7 @@ JSON API and an SSE stream, and ships a React dashboard that the Rust binary ser
 | `src/state.rs` | In-memory latest snapshot, scrape status, broadcast channel |
 | `src/api/` | Axum routes under `/api`, SSE at `/api/stream`, SPA fallback for the dashboard |
 | `src/market.rs` | Core types and calculations (change, movers) |
+| `src/stats.rs` | Pure calculations over daily closes: period returns, ranges, activity |
 | `migrations/` | sqlx migrations, applied at startup |
 | `web/` | Dashboard (React, Vite, TypeScript) |
 

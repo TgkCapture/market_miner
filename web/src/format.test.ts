@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { direction, formatAsOf, formatChange, formatKwacha, formatPercent, formatPrice, timeAgo } from "./format";
+import { direction, formatAsOf, formatChange, formatDate, formatKwacha, formatPercent, formatPrice, timeAgo } from "./format";
 import { withAlpha } from "./components/PriceChart";
 
 describe("format", () => {
@@ -36,6 +36,7 @@ describe("format", () => {
 
   it("describes age", () => {
     const now = new Date("2026-11-20T13:00:00Z");
+    expect(formatDate("2026-01-05")).toBe("5 Jan 2026");
     expect(timeAgo("2026-11-20T12:59:30Z", now)).toBe("just now");
     expect(timeAgo("2026-11-20T12:55:00Z", now)).toBe("5 min ago");
     expect(timeAgo("2026-11-20T10:00:00Z", now)).toBe("3 h ago");

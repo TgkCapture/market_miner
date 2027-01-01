@@ -64,6 +64,11 @@ mse.co.mw ──scrape every 5 min──▶ parser ──▶ Postgres (securitie
 | [`src/market.rs`](src/market.rs) | Core types and calculations (change, movers) |
 | [`web/`](web) | React + TypeScript dashboard (Vite) |
 
+**About stats:** they use one close per trading day (the day's last snapshot, in Malawi time) and only the history
+this instance has recorded. A return appears once the history reaches back far enough, so 1Y needs a year of data.
+In the performance ranking, securities without enough history are listed under `insufficient_history`, and ones
+with no price in the latest session (suspended or delisted) under `stale`.
+
 **About "change":** on the MSE mainboard the *open* price is the previous session's close, and the site's own
 "% Change" column often reads 0. Market Miner always calculates `change = close − open` itself.
 
@@ -74,11 +79,13 @@ All responses are JSON. Errors look like `{"error": "..."}`.
 | Endpoint | Description |
 |---|---|
 | `GET /api/health` | Service status and the last scrape result |
-| `GET /api/market/latest` | Latest snapshot: every quote, plus totals and advancers/decliners |
+| `GET /api/market/latest` | Latest snapshot: every quote, plus totals, advancers/decliners and how many didn't trade |
 | `GET /api/market/movers?limit=5` | Top gainers, losers and most traded |
+| `GET /api/market/performance?period=1m` | Every security ranked by return over `1w`, `1m`, `3m`, `ytd`, `1y` or `all` |
 | `GET /api/securities` | All securities with first/last seen and data point counts |
 | `GET /api/securities/{symbol}` | One security and its latest quote |
 | `GET /api/securities/{symbol}/history?from=&to=&limit=` | Price history, oldest first. `from`/`to` are RFC 3339 timestamps |
+| `GET /api/securities/{symbol}/stats` | Returns per period, 52-week and all-time high/low, average volume and sessions traded over the last 20 sessions |
 | `GET /api/stream` | Server-Sent Events. Each `market` event carries the same JSON as `/api/market/latest` |
 
 Example:
