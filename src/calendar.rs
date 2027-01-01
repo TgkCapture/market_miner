@@ -171,6 +171,12 @@ impl MarketCalendar {
             at_local(self.next_trading_day(date), OPEN)
         };
         let midnight = at_local(date + Days::new(1), 0);
+        let deadline = at_local(date, STATS_DEADLINE);
+        let stats_due = if closure.is_none() && now < deadline {
+            deadline
+        } else {
+            midnight
+        };
 
         SessionStatus {
             phase,
@@ -179,7 +185,7 @@ impl MarketCalendar {
             closure,
             phase_ends_at,
             next_open,
-            refresh_at: phase_ends_at.min(midnight),
+            refresh_at: phase_ends_at.min(midnight).min(stats_due),
         }
     }
 
@@ -446,8 +452,8 @@ mod tests {
         assert_eq!(st.next_open, utc("2027-12-29T07:30:00Z"));
         assert_eq!(
             st.refresh_at,
-            utc("2027-12-24T22:00:00Z"),
-            "refreshes at midnight"
+            utc("2027-12-24T16:00:00Z"),
+            "refreshes when the close is due"
         );
 
         let holiday = builtin().status(utc("2027-12-27T10:00:00Z"));
@@ -457,6 +463,18 @@ mod tests {
             Some(Closure::PublicHoliday {
                 name: "Christmas Day (observed)".into()
             })
+        );
+    }
+
+    #[test]
+    fn refreshes_when_the_days_close_becomes_due() {
+        assert_eq!(
+            builtin().status(utc("2027-01-04T15:05:00Z")).refresh_at,
+            utc("2027-01-04T16:00:00Z")
+        );
+        assert_eq!(
+            builtin().status(utc("2027-01-04T16:05:00Z")).refresh_at,
+            utc("2027-01-04T22:00:00Z")
         );
     }
 
