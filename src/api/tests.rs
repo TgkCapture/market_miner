@@ -255,3 +255,66 @@ async fn stats_for_a_security(pool: PgPool) {
     let (status, _) = get(&state, "/api/securities/NOPE/stats").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+fn closed_today() -> AppState {
+    let today = crate::calendar::local_date(Utc::now());
+    let closed = [(today, Some("Test closure".to_string()))];
+    offline_state().with_calendar(crate::calendar::MarketCalendar::new(closed, []).unwrap())
+}
+
+fn instant(v: &Value) -> chrono::DateTime<Utc> {
+    v.as_str().unwrap().parse().unwrap()
+}
+
+#[tokio::test]
+async fn session_on_a_closed_day() {
+    let (status, body) = get(&closed_today(), "/api/market/session").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["trading_day"], false);
+    assert_eq!(body["phase"], "closed");
+    assert_eq!(body["closure"]["kind"], "configured");
+    assert_eq!(body["closure"]["name"], "Test closure");
+    assert!(body["local_time"].as_str().unwrap().ends_with("+02:00"));
+
+    let now = instant(&body["now"]);
+    assert!(instant(&body["next_open"]) > now);
+    assert!(instant(&body["refresh_at"]) <= instant(&body["phase_ends_at"]));
+    assert!(body["schedule"]["date"].as_str().unwrap() > body["local_date"].as_str().unwrap());
+    assert_eq!(body["schedule"]["phases"].as_array().unwrap().len(), 4);
+    assert_eq!(body["schedule"]["phases"][1]["phase"], "open");
+}
+
+#[tokio::test]
+async fn session_reports_stale_and_failing_data() {
+    let state = closed_today();
+    let (_, body) = get(&state, "/api/market/session").await;
+    assert!(body["data"]["as_of"].is_null());
+    assert_eq!(body["data"]["behind"], true);
+
+    state.publish(snapshot()).await;
+    state.record_scrape(Err("timeout".into())).await;
+    let (_, body) = get(&state, "/api/market/session").await;
+    assert_eq!(body["data"]["as_of"], "2026-11-20T13:00:00Z");
+    assert_eq!(body["data"]["behind"], true);
+    assert_eq!(body["data"]["scrape_failing"], true);
+}
+
+#[tokio::test]
+async fn session_flags_when_the_exchange_disagrees() {
+    let state = closed_today();
+    let mut open = snapshot();
+    open.status = MarketStatus::Open;
+    state.publish(open).await;
+
+    let (_, body) = get(&state, "/api/market/session").await;
+    assert!(
+        body["exchange"]["reported"].is_null(),
+        "no recent scrape yet"
+    );
+    assert_eq!(body["exchange"]["disagrees"], false);
+
+    state.record_scrape(Ok(())).await;
+    let (_, body) = get(&state, "/api/market/session").await;
+    assert_eq!(body["exchange"]["reported"], "open");
+    assert_eq!(body["exchange"]["disagrees"], true);
+}

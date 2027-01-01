@@ -19,6 +19,7 @@ pub fn router(state: AppState, static_dir: Option<&Path>) -> Router {
         .route("/market/latest", get(market::latest))
         .route("/market/movers", get(market::movers))
         .route("/market/performance", get(market::performance))
+        .route("/market/session", get(market::session))
         .route("/securities", get(securities::list))
         .route("/securities/{symbol}", get(securities::detail))
         .route("/securities/{symbol}/history", get(securities::history))
