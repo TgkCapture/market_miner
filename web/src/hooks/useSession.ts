@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { api, type Session } from "../api";
 
+/** Scrape health can change without a new snapshot, so don't wait longer than this. */
+export const MAX_SESSION_AGE_MS = 5 * 60_000;
+
 export interface SessionClock {
   session: Session | null;
   nowMs: number;
@@ -23,7 +26,8 @@ export function useSession(reconnectKey: unknown): SessionClock {
           setSession(s);
           setOffset(Date.parse(s.now) - Date.now());
           clearTimeout(refresh);
-          refresh = setTimeout(load, Math.max(1_000, Date.parse(s.refresh_at) - Date.parse(s.now) + 1_000));
+          const untilChange = Date.parse(s.refresh_at) - Date.parse(s.now) + 1_000;
+          refresh = setTimeout(load, Math.min(MAX_SESSION_AGE_MS, Math.max(1_000, untilChange)));
         })
         .catch(() => {
           if (controller.signal.aborted) return;

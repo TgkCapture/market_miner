@@ -16,7 +16,7 @@ export function Header({ theme, onToggleTheme }: { theme: Theme; onToggleTheme: 
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const { session, nowMs } = useSession(connection === "live");
+  const { session, nowMs } = useSession(`${connection === "live"}|${data?.as_of}|${data?.status}`);
 
   return (
     <header className={`topbar ${scrolled ? "topbar-scrolled" : ""}`}>
