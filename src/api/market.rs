@@ -5,7 +5,7 @@ use axum::extract::{Query, State};
 use chrono::{DateTime, FixedOffset, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::calendar::{self, Phase, PhaseWindow, SessionStatus};
+use crate::calendar::{self, MarketCalendar, Phase, PhaseWindow, SessionStatus};
 use crate::db;
 use crate::error::{ApiResult, AppError};
 use crate::market::{MarketSnapshot, MarketStatus, Movers};
@@ -182,6 +182,39 @@ pub struct DataFreshness {
 }
 
 const FRESH_REPORT: chrono::Duration = chrono::Duration::minutes(15);
+const PHASE_SETTLE: chrono::Duration = chrono::Duration::minutes(5);
+
+/// A report is judged against the phase when it was scraped, and only once that phase has
+/// held for a few minutes: the page itself takes a moment to flip at 09:30 and 15:00.
+fn exchange_report(
+    cal: &MarketCalendar,
+    reported: Option<MarketStatus>,
+    scraped_at: Option<DateTime<Utc>>,
+    now: DateTime<Utc>,
+) -> ExchangeReport {
+    let Some((reported, at)) = reported
+        .zip(scraped_at)
+        .filter(|(_, at)| now - *at <= FRESH_REPORT)
+    else {
+        return ExchangeReport {
+            reported: None,
+            disagrees: false,
+        };
+    };
+    let phase = cal.status(at).phase;
+    let settled = cal.status(at - PHASE_SETTLE).phase == phase;
+    let trading = matches!(phase, Phase::PreOpen | Phase::Open | Phase::Closing);
+    let disagrees = settled
+        && match reported {
+            MarketStatus::Open => !trading,
+            MarketStatus::Closed => phase == Phase::Open,
+            MarketStatus::Unknown => false,
+        };
+    ExchangeReport {
+        reported: Some(reported),
+        disagrees,
+    }
+}
 
 pub async fn session(State(state): State<AppState>) -> Json<Session> {
     let now = Utc::now();
@@ -199,14 +232,12 @@ pub async fn session(State(state): State<AppState>) -> Json<Session> {
         .map(Vec::from)
         .unwrap_or_default();
 
-    let recent = scrape.last_success.is_some_and(|t| now - t <= FRESH_REPORT);
-    let reported = snapshot.as_ref().map(|s| s.status).filter(|_| recent);
-    let trading = matches!(status.phase, Phase::PreOpen | Phase::Open | Phase::Closing);
-    let disagrees = match reported {
-        Some(MarketStatus::Open) => !trading,
-        Some(MarketStatus::Closed) => status.phase == Phase::Open,
-        _ => false,
-    };
+    let exchange = exchange_report(
+        cal,
+        snapshot.as_ref().map(|s| s.status),
+        scrape.last_success,
+        now,
+    );
 
     let as_of = snapshot.as_ref().map(|s| s.as_of);
     let expected_session = cal.last_session_due(now);
@@ -217,10 +248,7 @@ pub async fn session(State(state): State<AppState>) -> Json<Session> {
             date: schedule_date,
             phases,
         },
-        exchange: ExchangeReport {
-            reported,
-            disagrees,
-        },
+        exchange,
         data: DataFreshness {
             as_of,
             expected_session,
@@ -229,4 +257,72 @@ pub async fn session(State(state): State<AppState>) -> Json<Session> {
         },
         status,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn utc(s: &str) -> DateTime<Utc> {
+        s.parse().unwrap()
+    }
+
+    fn report(reported: MarketStatus, scraped: &str, now: &str) -> (Option<MarketStatus>, bool) {
+        let r = exchange_report(
+            &MarketCalendar::default(),
+            Some(reported),
+            Some(utc(scraped)),
+            utc(now),
+        );
+        (r.reported, r.disagrees)
+    }
+
+    #[test]
+    fn a_report_from_the_previous_phase_is_not_a_disagreement() {
+        let closed = MarketStatus::Closed;
+        let open = MarketStatus::Open;
+        assert_eq!(
+            report(closed, "2027-01-04T07:29:00Z", "2027-01-04T07:31:00Z"),
+            (Some(closed), false)
+        );
+        assert_eq!(
+            report(closed, "2027-01-04T07:32:00Z", "2027-01-04T07:33:00Z"),
+            (Some(closed), false),
+            "page still flipping"
+        );
+        assert_eq!(
+            report(open, "2027-01-04T12:55:00Z", "2027-01-04T13:01:00Z"),
+            (Some(open), false)
+        );
+    }
+
+    #[test]
+    fn a_settled_report_that_contradicts_the_calendar_disagrees() {
+        assert_eq!(
+            report(
+                MarketStatus::Closed,
+                "2027-01-04T08:00:00Z",
+                "2027-01-04T08:01:00Z"
+            ),
+            (Some(MarketStatus::Closed), true)
+        );
+        assert_eq!(
+            report(
+                MarketStatus::Open,
+                "2027-01-02T10:00:00Z",
+                "2027-01-02T10:01:00Z"
+            ),
+            (Some(MarketStatus::Open), true),
+            "open on a Saturday"
+        );
+        assert_eq!(
+            report(
+                MarketStatus::Open,
+                "2027-01-04T08:00:00Z",
+                "2027-01-04T08:20:00Z"
+            ),
+            (None, false),
+            "too old"
+        );
+    }
 }
