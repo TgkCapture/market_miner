@@ -1,9 +1,10 @@
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::Serialize;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 
 use crate::market::{MarketSnapshot, MarketStatus, Quote};
+use crate::stats::DailyClose;
 
 pub async fn connect(database_url: &str) -> sqlx::Result<PgPool> {
     PgPoolOptions::new()
@@ -184,6 +185,50 @@ pub async fn history(
         .collect())
 }
 
+#[derive(sqlx::FromRow)]
+struct DailyRow {
+    symbol: String,
+    day: NaiveDate,
+    close_price: f64,
+    volume: f64,
+    turnover: f64,
+}
+
+/// A session is a Malawi calendar day (UTC+2, no DST); its last snapshot is the day's close.
+pub async fn daily_series(
+    pool: &PgPool,
+    symbol: Option<&str>,
+) -> sqlx::Result<Vec<(String, Vec<DailyClose>)>> {
+    let rows: Vec<DailyRow> = sqlx::query_as(
+        "SELECT symbol, day, close_price, volume, turnover FROM (
+             SELECT DISTINCT ON (q.security_id, (q.as_of AT TIME ZONE 'UTC' + INTERVAL '2 hours')::date)
+                    s.symbol, (q.as_of AT TIME ZONE 'UTC' + INTERVAL '2 hours')::date AS day,
+                    q.close_price, q.volume, q.turnover
+             FROM quotes q JOIN securities s ON s.id = q.security_id
+             WHERE ($1::text IS NULL OR s.symbol = UPPER($1))
+             ORDER BY q.security_id, (q.as_of AT TIME ZONE 'UTC' + INTERVAL '2 hours')::date, q.as_of DESC
+         ) daily ORDER BY symbol, day",
+    )
+    .bind(symbol)
+    .fetch_all(pool)
+    .await?;
+
+    let mut grouped: Vec<(String, Vec<DailyClose>)> = Vec::new();
+    for row in rows {
+        let day = DailyClose {
+            date: row.day,
+            close: row.close_price,
+            volume: row.volume,
+            turnover: row.turnover,
+        };
+        match grouped.last_mut() {
+            Some((symbol, days)) if *symbol == row.symbol => days.push(day),
+            _ => grouped.push((row.symbol, vec![day])),
+        }
+    }
+    Ok(grouped)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -308,5 +353,40 @@ mod tests {
         let tnm = find_security(&pool, "tnm").await.unwrap().unwrap();
         assert_eq!(tnm.isin.as_deref(), Some("MWTNM"));
         assert!(find_security(&pool, "NOPE").await.unwrap().is_none());
+    }
+
+    #[sqlx::test]
+    async fn daily_series_keeps_last_snapshot_of_each_malawi_day(pool: PgPool) {
+        let at = |d, h, m, close| MarketSnapshot {
+            as_of: Utc.with_ymd_and_hms(2026, 11, d, h, m, 0).unwrap(),
+            status: MarketStatus::Closed,
+            quotes: vec![quote("NBM", 100.0, close), quote("TNM", 20.0, close / 5.0)],
+        };
+        for snap in [
+            at(19, 8, 0, 101.0),
+            at(19, 13, 0, 102.0),
+            at(19, 22, 30, 103.0),
+        ] {
+            save_snapshot(&pool, &snap).await.unwrap();
+        }
+
+        let all = daily_series(&pool, None).await.unwrap();
+        assert_eq!(
+            all.iter().map(|(s, _)| s.as_str()).collect::<Vec<_>>(),
+            ["NBM", "TNM"]
+        );
+        let nbm = &all[0].1;
+        assert_eq!(
+            nbm.iter()
+                .map(|d| (d.date.to_string(), d.close))
+                .collect::<Vec<_>>(),
+            [("2026-11-19".into(), 102.0), ("2026-11-20".into(), 103.0)],
+            "22:30 UTC is already the next day in Malawi"
+        );
+
+        let one = daily_series(&pool, Some("tnm")).await.unwrap();
+        assert_eq!(one.len(), 1);
+        assert_eq!(one[0].0, "TNM");
+        assert!(daily_series(&pool, Some("NOPE")).await.unwrap().is_empty());
     }
 }
