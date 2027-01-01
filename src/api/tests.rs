@@ -216,6 +216,21 @@ async fn performance_ranks_by_return(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn performance_sets_aside_securities_missing_from_latest_session(pool: PgPool) {
+    let state = AppState::new(pool.clone());
+    db::save_snapshot(&pool, &session(12, 100.0, 50.0))
+        .await
+        .unwrap();
+    let mut latest = session(20, 110.0, 44.0);
+    latest.quotes.retain(|q| q.symbol == "ALFA");
+    db::save_snapshot(&pool, &latest).await.unwrap();
+
+    let (_, body) = get(&state, "/api/market/performance?period=1w").await;
+    assert_eq!(body["rankings"].as_array().unwrap().len(), 1);
+    assert_eq!(body["stale"], serde_json::json!(["BETA"]));
+}
+
+#[sqlx::test]
 async fn stats_for_a_security(pool: PgPool) {
     let state = AppState::new(pool.clone());
     for (day, alfa, beta) in [(12, 100.0, 50.0), (13, 120.0, 55.0), (20, 110.0, 44.0)] {

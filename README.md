@@ -66,7 +66,8 @@ mse.co.mw ──scrape every 5 min──▶ parser ──▶ Postgres (securitie
 
 **About stats:** they use one close per trading day (the day's last snapshot, in Malawi time) and only the history
 this instance has recorded. A return appears once the history reaches back far enough, so 1Y needs a year of data.
-Securities without enough history are listed under `insufficient_history` in the performance ranking.
+In the performance ranking, securities without enough history are listed under `insufficient_history`, and ones
+with no price in the latest session (suspended or delisted) under `stale`.
 
 **About "change":** on the MSE mainboard the *open* price is the previous session's close, and the site's own
 "% Change" column often reads 0. Market Miner always calculates `change = close − open` itself.
