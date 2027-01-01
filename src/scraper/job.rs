@@ -10,12 +10,15 @@ use crate::state::AppState;
 pub async fn run(state: AppState, client: MseClient, plan: ScrapePlan) {
     let mut last = None;
     loop {
-        let now = Utc::now();
-        let (at, wake) = next_scrape(&plan, &state.calendar, now, last);
-        if (at - now).to_std().is_ok_and(|wait| wait > plan.interval) {
-            tracing::info!(next = %at.with_timezone(&malawi()), ?wake, "market closed; waiting");
-        }
-        while let Some(wait) = nap(at, Utc::now()) {
+        let mut announced = false;
+        loop {
+            let now = Utc::now();
+            let (at, wake) = next_scrape(&plan, &state.calendar, now, last);
+            let Some(wait) = nap(at, now) else { break };
+            if !announced && (at - now).to_std().is_ok_and(|w| w > plan.interval) {
+                tracing::info!(next = %at.with_timezone(&malawi()), ?wake, "market closed; waiting");
+            }
+            announced = true;
             sleep(wait).await;
         }
         last = Some(Utc::now());
