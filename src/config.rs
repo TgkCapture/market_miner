@@ -10,7 +10,7 @@ pub const DEFAULT_MSE_URL: &str = "https://mse.co.mw/market/mainboard";
 
 /// Keeps the load on the exchange's small website negligible.
 pub const MIN_SCRAPE_INTERVAL_SECS: u64 = 300;
-/// Longer gaps could skip a day's after-close check.
+/// Longer gaps would push the after-close check well past the 18:00 deadline.
 pub const MAX_SCRAPE_INTERVAL_SECS: u64 = 3600;
 
 #[derive(Debug, Clone)]

@@ -24,7 +24,9 @@ export function useSession(reconnectKey: unknown): SessionClock {
         .session(controller.signal)
         .then((s) => {
           setSession(s);
-          setOffset(Date.parse(s.now) - Date.now());
+          const receivedAt = Date.now();
+          setOffset(Date.parse(s.now) - receivedAt);
+          setTick(receivedAt);
           clearTimeout(refresh);
           const untilChange = Date.parse(s.refresh_at) - Date.parse(s.now) + 1_000;
           refresh = setTimeout(load, Math.min(MAX_SESSION_AGE_MS, Math.max(1_000, untilChange)));

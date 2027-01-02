@@ -59,4 +59,14 @@ describe("useSession", () => {
     await flush();
     expect(result.current.nowMs).toBe(Date.parse("2027-01-04T10:30:00Z"));
   });
+
+  it("stays on the server's clock when a refetch lands between ticks", async () => {
+    respond(session("2027-01-04T10:00:00Z", "2027-01-04T10:00:50Z"));
+    respond(session("2027-01-04T10:00:51Z", "2027-01-04T12:30:00Z"));
+    const { result } = renderHook(() => useSession("k"));
+    await flush();
+    await act(() => vi.advanceTimersByTimeAsync(51_000));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(result.current.nowMs).toBe(Date.parse("2027-01-04T10:00:51Z"));
+  });
 });
