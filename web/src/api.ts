@@ -221,21 +221,45 @@ async function sendJson<T>(method: string, path: string, body?: unknown, signal?
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
-/** A server with PORTFOLIO_TOKEN set answers 401 until the browser has it, so ask once and retry. */
-async function withToken<T>(request: () => Promise<T>): Promise<T> {
+let asking: Promise<string | null> | null = null;
+let declinedForReads = false;
+
+/** Calls that fail together share one prompt, so opening the portfolio never stacks them. */
+function askForToken(): Promise<string | null> {
+  asking ??= Promise.resolve()
+    .then(() => {
+      const token = window.prompt("This server needs its PORTFOLIO_TOKEN for your watchlist and portfolio.")?.trim() || null;
+      if (token) writeToken.set(token);
+      declinedForReads = token === null;
+      return token;
+    })
+    .finally(() => {
+      asking = null;
+    });
+  return asking;
+}
+
+/**
+ * A server with PORTFOLIO_TOKEN set answers 401 until the browser has it, so ask and retry.
+ * Background reads stop asking once the prompt is dismissed; a change the user makes asks again.
+ */
+async function withToken<T>(request: () => Promise<T>, userAction: boolean): Promise<T> {
+  const sent = writeToken.get();
   try {
     return await request();
   } catch (e) {
     if (!(e instanceof ApiError) || e.status !== 401) throw e;
-    const token = window.prompt("This server needs its PORTFOLIO_TOKEN for your watchlist and portfolio.")?.trim();
-    if (!token) throw e;
-    writeToken.set(token);
+    if (writeToken.get() !== sent) return request();
+    if (!userAction && declinedForReads) throw e;
+    if (!(await askForToken())) throw e;
     return request();
   }
 }
 
-const write = <T>(method: string, path: string, body?: unknown) => withToken(() => sendJson<T>(method, path, body));
-const readPrivate = <T>(path: string, signal?: AbortSignal) => withToken(() => sendJson<T>("GET", path, undefined, signal));
+const write = <T>(method: string, path: string, body?: unknown) =>
+  withToken(() => sendJson<T>(method, path, body), true);
+const readPrivate = <T>(path: string, signal?: AbortSignal) =>
+  withToken(() => sendJson<T>("GET", path, undefined, signal), false);
 
 export const api = {
   latest: (signal?: AbortSignal) => getJson<MarketSummary>("/api/market/latest", signal),

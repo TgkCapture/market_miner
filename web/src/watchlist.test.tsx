@@ -67,6 +67,34 @@ describe("write access", () => {
   });
 });
 
+describe("token prompt", () => {
+  const fresh = async () => {
+    vi.resetModules();
+    return import("./api");
+  };
+  const unauthorized = () => json({ error: "token needed" }, 401);
+
+  it("asks once for reads that fail together", async () => {
+    const { api } = await fresh();
+    fetchMock.mockImplementation(async (_: string, init: RequestInit) =>
+      (init.headers as Record<string, string>).Authorization ? json([]) : unauthorized());
+    const prompt = vi.spyOn(window, "prompt").mockReturnValue("correct-horse-battery");
+    await Promise.all([api.portfolio(), api.trades(), api.watchlist()]);
+    expect(prompt).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops asking for reads once dismissed, but asks again for a change", async () => {
+    const { api } = await fresh();
+    fetchMock.mockImplementation(async () => unauthorized());
+    const prompt = vi.spyOn(window, "prompt").mockReturnValue(null);
+    await expect(api.watchlist()).rejects.toThrow();
+    await expect(api.watchlist()).rejects.toThrow();
+    expect(prompt).toHaveBeenCalledTimes(1);
+    await expect(api.watch("ALFA")).rejects.toThrow();
+    expect(prompt).toHaveBeenCalledTimes(2);
+  });
+});
+
 function Provider({ children }: { children: ReactNode }) {
   return <WatchlistContext.Provider value={useWatchlistState()}>{children}</WatchlistContext.Provider>;
 }
