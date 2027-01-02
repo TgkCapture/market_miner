@@ -93,6 +93,10 @@ All responses are JSON. Errors look like `{"error": "..."}`.
 | `GET /api/securities/{symbol}` | One security and its latest quote |
 | `GET /api/securities/{symbol}/history?from=&to=&limit=` | Price history, oldest first. `from`/`to` are RFC 3339 timestamps |
 | `GET /api/securities/{symbol}/stats` | Returns per period, 52-week and all-time high/low, average volume and sessions traded over the last 20 sessions |
+| `GET /api/portfolio` | Holdings valued at the latest prices: average cost, market value, unrealised and realised gain, today's change and weight, plus totals and closed positions |
+| `GET /api/portfolio/trades?symbol=` | The trade ledger, newest first |
+| `POST /api/portfolio/trades` | Record a trade: `{"symbol", "side": "buy"\|"sell", "trade_date", "quantity", "price", "fees", "note"}`. Needs write access. A sell that would take a holding below zero, at its date, is refused with 409 |
+| `DELETE /api/portfolio/trades/{id}` | Remove a trade, unless a later sell depends on it (409). Needs write access |
 | `GET /api/watchlist` | Watched securities with their latest quote |
 | `PUT /api/watchlist/{symbol}` | Watch a security. Needs write access |
 | `DELETE /api/watchlist/{symbol}` | Stop watching a security. Needs write access |
@@ -106,7 +110,12 @@ curl localhost:8080/api/market/movers?limit=3
 
 ### Watchlist and portfolio
 
-They are private to your instance and stored in its database. Anyone who can reach the server can read them, but
+The portfolio is a ledger of your trades. Holdings use average cost: buy fees add to the cost, sell fees come out of
+the proceeds, and selling a holding out resets its average. Trades on the same date apply in the order you entered
+them. A holding the latest snapshot doesn't list (a suspended security, say) is valued at its last recorded close,
+without a day change.
+
+Both are private to your instance and stored in its database. Anyone who can reach the server can read them, but
 changing them needs write access:
 
 - **Without `PORTFOLIO_TOKEN`:** only requests from this machine, addressed to `localhost` or a loopback IP, may make

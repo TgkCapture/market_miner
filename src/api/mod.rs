@@ -1,5 +1,6 @@
 mod auth;
 mod market;
+mod portfolio;
 mod securities;
 mod stream;
 mod watchlist;
@@ -7,7 +8,7 @@ mod watchlist;
 use std::path::Path;
 
 use axum::Router;
-use axum::routing::{get, put};
+use axum::routing::{delete, get, put};
 use tower_http::compression::CompressionLayer;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
@@ -22,6 +23,12 @@ pub fn router(state: AppState, static_dir: Option<&Path>) -> Router {
         .route("/market/movers", get(market::movers))
         .route("/market/performance", get(market::performance))
         .route("/market/session", get(market::session))
+        .route("/portfolio", get(portfolio::summary))
+        .route(
+            "/portfolio/trades",
+            get(portfolio::trades).post(portfolio::add_trade),
+        )
+        .route("/portfolio/trades/{id}", delete(portfolio::delete_trade))
         .route("/securities", get(securities::list))
         .route("/securities/{symbol}", get(securities::detail))
         .route("/securities/{symbol}/history", get(securities::history))

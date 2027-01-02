@@ -98,9 +98,12 @@ async fn every_write_needs_write_access() {
     let writes = [
         ("PUT", "/api/watchlist/ALFA"),
         ("DELETE", "/api/watchlist/ALFA"),
+        ("POST", "/api/portfolio/trades"),
+        ("DELETE", "/api/portfolio/trades/1"),
     ];
     for (method, uri) in writes {
-        let (status, body) = send(&offline_state(), LAN, method, uri, None).await;
+        let broken_body = Some(serde_json::json!("not a trade"));
+        let (status, body) = send(&offline_state(), LAN, method, uri, broken_body).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{method} {uri}");
         assert!(body["error"].as_str().unwrap().contains("PORTFOLIO_TOKEN"));
     }
@@ -394,4 +397,164 @@ async fn watchlist_round_trip(pool: PgPool) {
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (_, body) = get(&state, "/api/watchlist").await;
     assert_eq!(body, serde_json::json!([]));
+}
+
+fn buy(date: &str, quantity: i64, price: f64) -> Value {
+    serde_json::json!({
+        "symbol": "alfa", "side": "buy", "trade_date": date,
+        "quantity": quantity, "price": price, "fees": 10.0,
+    })
+}
+
+fn sell(date: &str, quantity: i64, price: f64) -> Value {
+    serde_json::json!({
+        "symbol": "ALFA", "side": "sell", "trade_date": date,
+        "quantity": quantity, "price": price,
+    })
+}
+
+#[sqlx::test]
+async fn trades_build_a_valued_portfolio(pool: PgPool) {
+    let state = AppState::new(pool.clone());
+    db::save_snapshot(&pool, &snapshot()).await.unwrap();
+    state.publish(snapshot()).await;
+
+    let (status, trade) = send(
+        &state,
+        LOCAL,
+        "POST",
+        "/api/portfolio/trades",
+        Some(buy("2026-11-10", 100, 90.0)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(trade["symbol"], "ALFA");
+    assert_eq!(trade["price"], 90.0);
+    let (status, _) = send(
+        &state,
+        LOCAL,
+        "POST",
+        "/api/portfolio/trades",
+        Some(sell("2026-11-12", 40, 95.0)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (status, body) = send(&state, LAN, "GET", "/api/portfolio", None).await;
+    assert_eq!(status, StatusCode::OK);
+    let alfa = &body["holdings"][0];
+    assert_eq!(alfa["quantity"], 60);
+    assert_eq!(alfa["avg_cost"], 90.1);
+    assert_eq!(alfa["price"], 101.5);
+    assert_eq!(alfa["market_value"], 6090.0);
+    assert_eq!(alfa["day_change"], 90.0);
+    assert_eq!(alfa["realised"], 40.0 * 95.0 - 40.0 * 90.1);
+    assert_eq!(body["as_of"], "2026-11-20T13:00:00Z");
+
+    let (_, trades) = get(&state, "/api/portfolio/trades?symbol=alfa").await;
+    assert_eq!(trades.as_array().unwrap().len(), 2);
+    assert_eq!(trades[0]["side"], "sell");
+}
+
+#[sqlx::test]
+async fn a_trade_can_never_oversell(pool: PgPool) {
+    let state = AppState::new(pool.clone());
+    db::save_snapshot(&pool, &snapshot()).await.unwrap();
+    let post = |body| send(&state, LOCAL, "POST", "/api/portfolio/trades", Some(body));
+
+    let (_, first) = post(buy("2026-11-10", 100, 90.0)).await;
+    let (status, body) = post(sell("2026-11-12", 101, 95.0)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(body["error"].as_str().unwrap().contains("held"));
+
+    let (status, _) = post(sell("2026-11-09", 10, 95.0)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "back-dated before the buy");
+
+    let (status, _) = post(sell("2026-11-12", 100, 95.0)).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let uri = format!("/api/portfolio/trades/{}", first["id"]);
+    let (status, _) = send(&state, LOCAL, "DELETE", &uri, None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "the sell depends on the buy");
+    let (_, trades) = get(&state, "/api/portfolio/trades").await;
+    assert_eq!(trades.as_array().unwrap().len(), 2);
+
+    let (status, _) = send(
+        &state,
+        LOCAL,
+        "DELETE",
+        "/api/portfolio/trades/999999",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test]
+async fn bad_trades_are_rejected_as_json(pool: PgPool) {
+    let state = AppState::new(pool.clone());
+    db::save_snapshot(&pool, &snapshot()).await.unwrap();
+    let mut fractional = buy("2026-11-10", 1, 90.0);
+    fractional["quantity"] = serde_json::json!(1.5);
+    let mut unknown = buy("2026-11-10", 1, 90.0);
+    unknown["symbol"] = serde_json::json!("NOPE");
+    for body in [
+        buy("2999-01-01", 1, 90.0),
+        fractional,
+        unknown,
+        serde_json::json!({}),
+    ] {
+        let (status, res) = send(
+            &state,
+            LOCAL,
+            "POST",
+            "/api/portfolio/trades",
+            Some(body.clone()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert!(res["error"].is_string(), "{body}");
+    }
+}
+
+#[sqlx::test]
+async fn a_token_lets_other_machines_write(pool: PgPool) {
+    let state = AppState::new(pool.clone())
+        .with_write_token(crate::config::WriteToken::new("correct-horse-battery"));
+    db::save_snapshot(&pool, &snapshot()).await.unwrap();
+    let app =
+        router(state.clone(), None).layer(MockConnectInfo(LAN.parse::<SocketAddr>().unwrap()));
+    let req = Request::put("/api/watchlist/ALFA")
+        .header(header::AUTHORIZATION, "Bearer correct-horse-battery")
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(
+        app.oneshot(req).await.unwrap().status(),
+        StatusCode::NO_CONTENT
+    );
+    let (status, _) = send(&state, LOCAL, "PUT", "/api/watchlist/BETA", None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[sqlx::test]
+async fn holdings_missing_from_the_snapshot_use_their_last_close(pool: PgPool) {
+    let state = AppState::new(pool.clone());
+    db::save_snapshot(&pool, &snapshot()).await.unwrap();
+    let mut latest = snapshot();
+    latest.as_of += chrono::Duration::days(1);
+    latest.quotes.retain(|q| q.symbol != "ALFA");
+    state.publish(latest).await;
+
+    send(
+        &state,
+        LOCAL,
+        "POST",
+        "/api/portfolio/trades",
+        Some(buy("2026-11-10", 10, 90.0)),
+    )
+    .await;
+    let (_, body) = get(&state, "/api/portfolio").await;
+    let alfa = &body["holdings"][0];
+    assert_eq!(alfa["price"], 101.5);
+    assert_eq!(alfa["price_as_of"], "2026-11-20T13:00:00Z");
+    assert!(alfa["day_change"].is_null());
 }
