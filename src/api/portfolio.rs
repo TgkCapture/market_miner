@@ -19,35 +19,23 @@ pub async fn summary(
     State(state): State<AppState>,
 ) -> ApiResult<Json<Portfolio>> {
     let ledger = db::ledger(&state.pool).await?;
-    let mut prices = HashMap::new();
-    if let Some(snapshot) = state.snapshot().await {
-        for q in &snapshot.quotes {
-            prices.insert(
-                q.symbol.clone(),
-                Price {
-                    close: q.close,
-                    change: Some(q.change),
-                    as_of: snapshot.as_of,
-                },
-            );
-        }
-    }
-    let mut missing: Vec<String> = ledger
-        .iter()
-        .filter(|t| !prices.contains_key(&t.symbol))
-        .map(|t| t.symbol.clone())
-        .collect();
-    missing.dedup();
-    if !missing.is_empty() {
-        for (as_of, q) in db::latest_quotes(&state.pool, &missing).await? {
+    let mut symbols: Vec<String> = ledger.iter().map(|t| t.symbol.clone()).collect();
+    symbols.dedup();
+    // Each quote's own time, not the snapshot's: the snapshot loaded at startup carries every
+    // security's last quote, however old, and only the latest session's says anything about today.
+    let session = state.snapshot().await.map(|s| s.as_of);
+    let prices: HashMap<String, Price> = db::latest_quotes(&state.pool, &symbols)
+        .await?
+        .into_iter()
+        .map(|(as_of, q)| {
             let price = Price {
                 close: q.close,
-                change: None,
+                change: (Some(as_of) == session).then_some(q.change),
                 as_of,
             };
-            prices.insert(q.symbol, price);
-        }
-    }
+            (q.symbol, price)
+        })
+        .collect();
     Ok(Json(portfolio::value(&ledger, &prices).map_err(conflict)?))
 }
 

@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, HashMap};
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 
+use crate::calendar::local_date;
 use crate::market::round;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,6 +133,46 @@ fn pct(part: f64, whole: f64) -> Option<f64> {
     (whole > 0.0).then(|| round(part / whole * 100.0, 2))
 }
 
+struct SessionChange {
+    change: f64,
+    base: f64,
+}
+
+/// The holding's gain during the price's session: what it was worth at the close, plus what was
+/// sold that day, less what it was worth at the open and what was bought that day. Trades dated
+/// after the session don't count, because the price says nothing about them yet.
+fn session_change(trades: &[&Trade], quantity: i64, price: &Price) -> Option<SessionChange> {
+    let change = price.change?;
+    let session = local_date(price.as_of);
+    let open = price.close - change;
+    let mut at_close = quantity;
+    let mut bought = 0.0;
+    let mut sold = 0.0;
+    let mut at_open_delta = 0;
+    for t in trades.iter().filter(|t| t.trade_date >= session) {
+        let signed = if t.side == Side::Buy {
+            t.quantity
+        } else {
+            -t.quantity
+        };
+        if t.trade_date > session {
+            at_close -= signed;
+            continue;
+        }
+        at_open_delta += signed;
+        let amount = t.quantity as f64 * t.price;
+        match t.side {
+            Side::Buy => bought += amount,
+            Side::Sell => sold += amount,
+        }
+    }
+    let at_open = (at_close - at_open_delta) as f64;
+    Some(SessionChange {
+        change: at_close as f64 * price.close + sold - at_open * open - bought,
+        base: at_open * open + bought,
+    })
+}
+
 /// Trades of any symbols, each symbol's in ledger order.
 pub fn value(trades: &[Trade], prices: &HashMap<String, Price>) -> Result<Portfolio, Oversold> {
     let mut by_symbol: BTreeMap<&str, Vec<&Trade>> = BTreeMap::new();
@@ -145,9 +186,15 @@ pub fn value(trades: &[Trade], prices: &HashMap<String, Price>) -> Result<Portfo
     let mut priced_cost = 0.0;
     let mut day_base = 0.0;
     for (symbol, trades) in by_symbol {
-        let p = position(trades)?;
+        let p = position(trades.iter().copied())?;
         totals.realised += p.realised;
         totals.fees += p.fees;
+        let price = prices.get(symbol);
+        let session = price.and_then(|pr| session_change(&trades, p.quantity, pr));
+        if let Some(s) = &session {
+            totals.day_change += s.change;
+            day_base += s.base;
+        }
         if p.quantity == 0 {
             closed.push(ClosedPosition {
                 symbol: symbol.to_string(),
@@ -156,19 +203,11 @@ pub fn value(trades: &[Trade], prices: &HashMap<String, Price>) -> Result<Portfo
             continue;
         }
         totals.cost += p.cost;
-        let price = prices.get(symbol);
         let market_value = price.map(|pr| p.quantity as f64 * pr.close);
-        let day_change = price
-            .and_then(|pr| pr.change)
-            .map(|c| p.quantity as f64 * c);
         if let Some(mv) = market_value {
             totals.market_value += mv;
             totals.unrealised += mv - p.cost;
             priced_cost += p.cost;
-            if let Some(dc) = day_change {
-                totals.day_change += dc;
-                day_base += mv - dc;
-            }
         }
         holdings.push(Holding {
             symbol: symbol.to_string(),
@@ -180,7 +219,7 @@ pub fn value(trades: &[Trade], prices: &HashMap<String, Price>) -> Result<Portfo
             market_value: market_value.map(|mv| round(mv, 2)),
             unrealised: market_value.map(|mv| round(mv - p.cost, 2)),
             unrealised_pct: market_value.and_then(|mv| pct(mv - p.cost, p.cost)),
-            day_change: day_change.map(|dc| round(dc, 2)),
+            day_change: session.map(|s| round(s.change, 2)),
             weight_pct: None,
             realised: round(p.realised, 2),
         });
@@ -237,11 +276,12 @@ pub fn validate(mut trade: NewTrade, today: NaiveDate) -> Result<NewTrade, Strin
     if !(1..=100_000_000_000).contains(&trade.quantity) {
         return Err("quantity must be a whole number of shares above zero".into());
     }
-    if !(trade.price.is_finite() && trade.price > 0.0 && trade.price < 1e9) {
-        return Err("price must be above zero".into());
+    // The ledger stores prices to 4 decimal places, so a smaller price would be saved as zero.
+    if !(trade.price.is_finite() && trade.price >= 0.0001 && trade.price < 1e9) {
+        return Err("price must be from 0.0001 to below 1,000,000,000".into());
     }
     if !(trade.fees.is_finite() && trade.fees >= 0.0 && trade.fees < 1e12) {
-        return Err("fees can't be negative".into());
+        return Err("fees must be from 0 to below 1,000,000,000,000".into());
     }
     if trade.trade_date > today {
         return Err(format!("trade date {} is in the future", trade.trade_date));
@@ -422,6 +462,43 @@ mod tests {
         assert_eq!(p.totals.realised, 50.0);
     }
 
+    fn session_price() -> Price {
+        price(101.5, Some(1.5))
+    }
+
+    fn day_change(trades: &[Trade]) -> Option<f64> {
+        let prices = HashMap::from([("ALFA".to_string(), session_price())]);
+        let p = value(trades, &prices).unwrap();
+        p.holdings
+            .first()
+            .and_then(|h| h.day_change)
+            .or(Some(p.totals.day_change))
+    }
+
+    #[test]
+    fn shares_held_through_the_session_move_with_it() {
+        assert_eq!(day_change(&[buy(1, 2, 100, 90.0, 0.0)]), Some(150.0));
+    }
+
+    #[test]
+    fn shares_bought_in_the_session_count_from_their_price() {
+        assert_eq!(day_change(&[buy(1, 20, 100, 110.0, 0.0)]), Some(-850.0));
+    }
+
+    #[test]
+    fn shares_sold_in_the_session_count_to_their_price() {
+        let trades = [buy(1, 2, 100, 90.0, 0.0), sell(2, 20, 40, 105.0, 0.0)];
+        assert_eq!(day_change(&trades), Some(60.0 * 1.5 + 40.0 * 5.0));
+        let sold_out = [buy(1, 2, 100, 90.0, 0.0), sell(2, 20, 100, 105.0, 0.0)];
+        assert_eq!(day_change(&sold_out), Some(500.0));
+    }
+
+    #[test]
+    fn trades_after_the_session_are_left_out() {
+        let trades = [buy(1, 2, 100, 90.0, 0.0), buy(2, 21, 50, 120.0, 0.0)];
+        assert_eq!(day_change(&trades), Some(150.0));
+    }
+
     fn new_trade() -> NewTrade {
         NewTrade {
             symbol: " alfa ".into(),
@@ -442,11 +519,13 @@ mod tests {
 
     #[test]
     fn validation_rejects_bad_trades() {
-        let cases: [fn(&mut NewTrade); 6] = [
+        let cases: [fn(&mut NewTrade); 8] = [
             |t| t.trade_date = date(21),
             |t| t.quantity = 0,
             |t| t.price = 0.0,
             |t| t.price = f64::NAN,
+            |t| t.price = 0.00004,
+            |t| t.price = 1e9,
             |t| t.fees = -1.0,
             |t| t.note = Some("x".repeat(MAX_NOTE_CHARS + 1)),
         ];

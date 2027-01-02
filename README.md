@@ -113,8 +113,9 @@ curl localhost:8080/api/market/movers?limit=3
 
 The portfolio is a ledger of your trades. Holdings use average cost: buy fees add to the cost, sell fees come out of
 the proceeds, and selling a holding out resets its average. Trades on the same date apply in the order you entered
-them. A holding the latest snapshot doesn't list (a suspended security, say) is valued at its last recorded close,
-without a day change.
+them. Today's change is the gain during the latest session: shares bought or sold that day count from their trade
+price, and the total includes positions sold out that day. A holding without a price in the latest session (a
+suspended security, say) is valued at its last recorded close, without a day change.
 
 Both are private to your instance and stored in its database.
 

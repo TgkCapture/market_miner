@@ -578,3 +578,45 @@ async fn holdings_missing_from_the_snapshot_use_their_last_close(pool: PgPool) {
     assert_eq!(alfa["price_as_of"], "2026-11-20T13:00:00Z");
     assert!(alfa["day_change"].is_null());
 }
+
+#[sqlx::test]
+async fn a_stale_quote_loaded_at_startup_has_no_day_change(pool: PgPool) {
+    let state = AppState::new(pool.clone());
+    db::save_snapshot(&pool, &snapshot()).await.unwrap();
+    let mut next = snapshot();
+    next.as_of += chrono::Duration::days(1);
+    next.quotes.retain(|q| q.symbol != "ALFA");
+    db::save_snapshot(&pool, &next).await.unwrap();
+    state
+        .publish(db::latest_snapshot(&pool).await.unwrap().unwrap())
+        .await;
+
+    send(
+        &state,
+        LOCAL,
+        "POST",
+        "/api/portfolio/trades",
+        Some(buy("2026-11-10", 10, 90.0)),
+    )
+    .await;
+    let (_, body) = get(&state, "/api/portfolio").await;
+    let alfa = &body["holdings"][0];
+    assert_eq!(alfa["price_as_of"], "2026-11-20T13:00:00Z");
+    assert!(alfa["day_change"].is_null());
+}
+
+#[sqlx::test]
+async fn a_price_too_small_to_store_is_rejected(pool: PgPool) {
+    let state = AppState::new(pool.clone());
+    db::save_snapshot(&pool, &snapshot()).await.unwrap();
+    let (status, body) = send(
+        &state,
+        LOCAL,
+        "POST",
+        "/api/portfolio/trades",
+        Some(buy("2026-11-10", 10, 0.00004)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body["error"].as_str().unwrap().contains("0.0001"));
+}
