@@ -208,12 +208,12 @@ export const writeToken = {
   set: (token: string) => localStorage.setItem(TOKEN_KEY, token),
 };
 
-async function sendJson<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function sendJson<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const token = writeToken.get();
   if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await fetch(path, { method, headers, signal, body: body === undefined ? undefined : JSON.stringify(body) });
   if (!res.ok) {
     const err = await res.json().catch(() => null);
     throw new ApiError(res.status, err?.error ?? res.statusText);
@@ -222,19 +222,20 @@ async function sendJson<T>(method: string, path: string, body?: unknown): Promis
 }
 
 /** A server with PORTFOLIO_TOKEN set answers 401 until the browser has it, so ask once and retry. */
-async function withWriteAccess<T>(write: () => Promise<T>): Promise<T> {
+async function withToken<T>(request: () => Promise<T>): Promise<T> {
   try {
-    return await write();
+    return await request();
   } catch (e) {
     if (!(e instanceof ApiError) || e.status !== 401) throw e;
-    const token = window.prompt("This server needs its PORTFOLIO_TOKEN to make changes.")?.trim();
+    const token = window.prompt("This server needs its PORTFOLIO_TOKEN for your watchlist and portfolio.")?.trim();
     if (!token) throw e;
     writeToken.set(token);
-    return write();
+    return request();
   }
 }
 
-const write = <T>(method: string, path: string, body?: unknown) => withWriteAccess(() => sendJson<T>(method, path, body));
+const write = <T>(method: string, path: string, body?: unknown) => withToken(() => sendJson<T>(method, path, body));
+const readPrivate = <T>(path: string, signal?: AbortSignal) => withToken(() => sendJson<T>("GET", path, undefined, signal));
 
 export const api = {
   latest: (signal?: AbortSignal) => getJson<MarketSummary>("/api/market/latest", signal),
@@ -250,11 +251,11 @@ export const api = {
   performance: (period: Period, signal?: AbortSignal) =>
     getJson<Rankings>(`/api/market/performance?period=${period}`, signal),
   session: (signal?: AbortSignal) => getJson<Session>("/api/market/session", signal),
-  watchlist: (signal?: AbortSignal) => getJson<WatchItem[]>("/api/watchlist", signal),
+  watchlist: (signal?: AbortSignal) => readPrivate<WatchItem[]>("/api/watchlist", signal),
   watch: (symbol: string) => write<void>("PUT", `/api/watchlist/${encodeURIComponent(symbol)}`),
   unwatch: (symbol: string) => write<void>("DELETE", `/api/watchlist/${encodeURIComponent(symbol)}`),
-  portfolio: (signal?: AbortSignal) => getJson<Portfolio>("/api/portfolio", signal),
-  trades: (signal?: AbortSignal) => getJson<Trade[]>("/api/portfolio/trades", signal),
+  portfolio: (signal?: AbortSignal) => readPrivate<Portfolio>("/api/portfolio", signal),
+  trades: (signal?: AbortSignal) => readPrivate<Trade[]>("/api/portfolio/trades", signal),
   addTrade: (trade: NewTrade) => write<Trade>("POST", "/api/portfolio/trades", trade),
   deleteTrade: (id: number) => write<void>("DELETE", `/api/portfolio/trades/${id}`),
   streamUrl: "/api/stream",

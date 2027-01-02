@@ -52,6 +52,13 @@ describe("write access", () => {
     expect(writeToken.get()).toBe("correct-horse-battery");
   });
 
+  it("sends the token with private reads and asks for it on a 401", async () => {
+    fetchMock.mockResolvedValueOnce(json({ error: "token needed" }, 401)).mockResolvedValueOnce(json([]));
+    vi.spyOn(window, "prompt").mockReturnValue("correct-horse-battery");
+    expect(await api.watchlist()).toEqual([]);
+    expect(authHeader(1)).toBe("Bearer correct-horse-battery");
+  });
+
   it("gives up when no token is entered", async () => {
     fetchMock.mockResolvedValueOnce(json({ error: "token needed" }, 401));
     vi.spyOn(window, "prompt").mockReturnValue(null);
