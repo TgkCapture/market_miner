@@ -6,6 +6,7 @@ export function StarButton({ symbol }: { symbol: string }) {
   const on = watchlist.watched.has(symbol);
   return (
     <button type="button" className={`star ${on ? "star-on" : ""}`} aria-pressed={on} aria-label={`Watch ${symbol}`}
+      disabled={watchlist.pending.has(symbol)}
       title={on ? "Remove from watchlist" : "Add to watchlist"}
       onClick={(e) => {
         e.stopPropagation();

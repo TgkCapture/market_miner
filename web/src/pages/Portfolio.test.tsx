@@ -115,7 +115,7 @@ describe("Portfolio", () => {
     respondWith(() => new Response(null, { status: 204 }));
     vi.spyOn(window, "confirm").mockReturnValue(true);
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Delete trade 7" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Delete buy of 100 ALFA on / }));
     await waitFor(() => expect(writeCalls()).toHaveLength(1));
     expect(writeCalls()[0][0]).toBe("/api/portfolio/trades/7");
     expect(writeCalls()[0][1].method).toBe("DELETE");

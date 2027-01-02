@@ -89,6 +89,21 @@ describe("StarButton", () => {
     await waitFor(() => expect(fetchMock.mock.calls[2]?.[1].method).toBe("DELETE"));
   });
 
+  it("takes no new toggle until the last one settles", async () => {
+    let settle: (r: Response) => void = () => {};
+    fetchMock.mockResolvedValueOnce(json([])).mockReturnValueOnce(new Promise<Response>((r) => (settle = r)));
+    render(<Provider><StarButton symbol="ALFA" /></Provider>);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const star = screen.getByRole("button", { name: "Watch ALFA" });
+    fireEvent.click(star);
+    fireEvent.click(star);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(star).toBeDisabled();
+    await act(async () => settle(empty()));
+    expect(star).toBeEnabled();
+    expect(star).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("rolls back when the server refuses", async () => {
     fetchMock
       .mockResolvedValueOnce(json([]))

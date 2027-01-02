@@ -336,6 +336,8 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
 }
 .star:hover { background: var(--surface-hover); transform: scale(1.08); }
 .star-on { color: var(--accent); }
+.star:disabled { cursor: progress; opacity: 0.6; }
+.stock-title { display: flex; align-items: center; gap: 8px; }
 
 .nav-link { font-weight: 600; color: var(--text-muted); padding: 4px 6px; transition: color 0.2s; }
 .nav-link:hover, .nav-link.active { color: var(--text); }

@@ -51,6 +51,7 @@ export function Portfolio() {
   };
 
   const totals = portfolio?.totals;
+  const tradeable = [...new Set([...(data?.quotes.map((q) => q.symbol) ?? []), ...(portfolio?.holdings.map((h) => h.symbol) ?? [])])].sort();
   return (
     <main className="container page">
       <Link to="/" className="back">← The market</Link>
@@ -120,7 +121,7 @@ export function Portfolio() {
         </section>
       )}
 
-      <TradeForm symbols={data?.quotes.map((q) => q.symbol) ?? []} onSaved={reload} />
+      <TradeForm symbols={tradeable} onSaved={reload} />
 
       {trades.length > 0 && (
         <section className="card table-card" aria-label="Trades">
@@ -145,7 +146,7 @@ export function Portfolio() {
                     <td className="muted">{t.note}</td>
                     <td className="num">
                       <button type="button" className="btn-ghost btn-small" onClick={() => remove(t)}
-                        aria-label={`Delete trade ${t.id}`}>Delete</button>
+                        aria-label={`Delete ${t.side} of ${formatNumber(t.quantity)} ${t.symbol} on ${formatDate(t.trade_date)}`}>Delete</button>
                     </td>
                   </tr>
                 ))}

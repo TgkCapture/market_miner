@@ -94,7 +94,10 @@ export function Stock({ theme }: { theme: Theme }) {
       <section className="stock-head">
         <div>
           <p className="eyebrow">{detail?.isin ?? " "}</p>
-          <h1 className="stock-symbol">{symbol.toUpperCase()} <StarButton symbol={symbol.toUpperCase()} /></h1>
+          <div className="stock-title">
+            <h1 className="stock-symbol">{symbol.toUpperCase()}</h1>
+            <StarButton symbol={symbol.toUpperCase()} />
+          </div>
         </div>
         <div className="stock-price">
           {quote ? (
