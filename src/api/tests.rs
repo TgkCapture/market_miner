@@ -46,7 +46,12 @@ fn offline_state() -> AppState {
 
 async fn get(state: &AppState, uri: &str) -> (StatusCode, Value) {
     let res = router(state.clone(), None)
-        .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+        .oneshot(
+            Request::get(uri)
+                .header(header::HOST, "localhost:8080")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     let status = res.status();
@@ -106,6 +111,18 @@ async fn every_write_needs_write_access() {
         let (status, body) = send(&offline_state(), LAN, method, uri, broken_body).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{method} {uri}");
         assert!(body["error"].as_str().unwrap().contains("PORTFOLIO_TOKEN"));
+    }
+}
+
+#[tokio::test]
+async fn every_private_read_refuses_a_rebinding_page() {
+    for uri in ["/api/portfolio", "/api/portfolio/trades", "/api/watchlist"] {
+        let req = Request::get(uri)
+            .header(header::HOST, "evil.example")
+            .body(Body::empty())
+            .unwrap();
+        let res = router(offline_state(), None).oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::FORBIDDEN, "{uri}");
     }
 }
 
@@ -487,6 +504,9 @@ async fn a_trade_can_never_oversell(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, body) = send(&state, LOCAL, "DELETE", "/api/portfolio/trades/abc", None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body["error"].is_string());
 }
 
 #[sqlx::test]

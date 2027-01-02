@@ -4,7 +4,7 @@ use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 
-use super::auth::Writer;
+use super::auth::{PrivateReader, Writer};
 use crate::db;
 use crate::error::{ApiResult, AppError};
 use crate::market::Quote;
@@ -17,7 +17,10 @@ pub struct WatchItem {
     quote: Option<Quote>,
 }
 
-pub async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<WatchItem>>> {
+pub async fn list(
+    _: PrivateReader,
+    State(state): State<AppState>,
+) -> ApiResult<Json<Vec<WatchItem>>> {
     let watched = db::watchlist(&state.pool).await?;
     let snapshot = state.snapshot().await;
     let quote = |symbol: &str| {

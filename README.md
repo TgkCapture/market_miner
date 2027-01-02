@@ -116,15 +116,19 @@ the proceeds, and selling a holding out resets its average. Trades on the same d
 them. A holding the latest snapshot doesn't list (a suspended security, say) is valued at its last recorded close,
 without a day change.
 
-Both are private to your instance and stored in its database. Anyone who can reach the server can read them, but
-changing them needs write access:
+Both are private to your instance and stored in its database.
 
-- **Without `PORTFOLIO_TOKEN`:** only requests from this machine, addressed to `localhost` or a loopback IP, may make
-  changes. Under Docker no request comes from the server's own machine, so set a token there.
-- **With `PORTFOLIO_TOKEN`:** every change must send `Authorization: Bearer <token>`. The dashboard asks for it once
-  and keeps it in the browser.
+- **Reading** is open to anyone who can reach the server at `localhost` or an IP address. Under a host name
+  (`http://nas.lan:8080`) it also needs the token, because that is how a DNS-rebinding web page would arrive.
+- **Changing without `PORTFOLIO_TOKEN`:** only requests from this machine, addressed to `localhost` or a loopback IP
+  and not sent on behalf of another website, are accepted. Under Docker no request comes from the server's own
+  machine, so set a token there.
+- **Changing with `PORTFOLIO_TOKEN`:** every change must send `Authorization: Bearer <token>`. The dashboard asks for
+  it once and keeps it in the browser.
 
-Don't expose the port to the internet: reads are open, and the token travels in plain text over HTTP.
+Set a token before putting anything in front of the server: a reverse proxy, tunnel or port forward on the same
+machine makes every request look local. Don't expose the port to the internet: reads by address are open, and the
+token travels in plain text over HTTP.
 
 ## Configuration
 

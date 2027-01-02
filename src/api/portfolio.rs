@@ -1,20 +1,23 @@
 use std::collections::HashMap;
 
 use axum::Json;
-use axum::extract::rejection::JsonRejection;
+use axum::extract::rejection::{JsonRejection, PathRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use chrono::Utc;
 use serde::Deserialize;
 
-use super::auth::Writer;
+use super::auth::{PrivateReader, Writer};
 use crate::calendar::local_date;
 use crate::db;
 use crate::error::{ApiResult, AppError};
 use crate::portfolio::{self, NewTrade, Oversold, Portfolio, Price, Trade};
 use crate::state::AppState;
 
-pub async fn summary(State(state): State<AppState>) -> ApiResult<Json<Portfolio>> {
+pub async fn summary(
+    _: PrivateReader,
+    State(state): State<AppState>,
+) -> ApiResult<Json<Portfolio>> {
     let ledger = db::ledger(&state.pool).await?;
     let mut prices = HashMap::new();
     if let Some(snapshot) = state.snapshot().await {
@@ -62,6 +65,7 @@ pub struct TradesQuery {
 }
 
 pub async fn trades(
+    _: PrivateReader,
     State(state): State<AppState>,
     Query(q): Query<TradesQuery>,
 ) -> ApiResult<Json<Vec<Trade>>> {
@@ -86,8 +90,9 @@ pub async fn add_trade(
 pub async fn delete_trade(
     _: Writer,
     State(state): State<AppState>,
-    Path(id): Path<i64>,
+    id: Result<Path<i64>, PathRejection>,
 ) -> ApiResult<StatusCode> {
+    let Path(id) = id?;
     if db::delete_trade(&state.pool, id, check).await? {
         Ok(StatusCode::NO_CONTENT)
     } else {
