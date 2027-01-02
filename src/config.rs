@@ -1,5 +1,6 @@
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::NaiveDate;
@@ -23,6 +24,30 @@ pub struct Config {
     pub static_dir: PathBuf,
     pub scrape_schedule: ScrapeSchedule,
     pub calendar: MarketCalendar,
+    pub write_token: Option<WriteToken>,
+}
+
+pub const MIN_WRITE_TOKEN_CHARS: usize = 16;
+
+/// Debug hides the secret, so printing a Config for diagnostics can't leak it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct WriteToken(Arc<str>);
+
+impl WriteToken {
+    pub fn new(token: &str) -> Option<Self> {
+        let token = token.trim();
+        (token.chars().count() >= MIN_WRITE_TOKEN_CHARS).then(|| Self(token.into()))
+    }
+
+    pub fn as_bytes(&self) -> &[u8] {
+        self.0.as_bytes()
+    }
+}
+
+impl std::fmt::Debug for WriteToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("WriteToken(..)")
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,6 +135,16 @@ impl Config {
                 reason: "trading days must be weekdays and must not also be in MARKET_HOLIDAYS",
             })?;
 
+        let write_token = get("PORTFOLIO_TOKEN")
+            .map(|v| {
+                WriteToken::new(&v).ok_or(ConfigError::Invalid {
+                    key: "PORTFOLIO_TOKEN",
+                    value: "(hidden)".into(),
+                    reason: "expected at least 16 characters",
+                })
+            })
+            .transpose()?;
+
         Ok(Self {
             database_url,
             bind_addr,
@@ -121,6 +156,7 @@ impl Config {
                 .into(),
             scrape_schedule,
             calendar,
+            write_token,
         })
     }
 }
@@ -189,6 +225,7 @@ mod tests {
         assert_eq!(cfg.static_dir, PathBuf::from("web/dist"));
         assert_eq!(cfg.scrape_schedule, ScrapeSchedule::Market);
         assert_eq!(cfg.calendar, MarketCalendar::default());
+        assert_eq!(cfg.write_token, None);
     }
 
     #[test]
@@ -262,5 +299,37 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn reads_the_write_token_without_revealing_it() {
+        let secret = "correct-horse-battery";
+        let cfg = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("PORTFOLIO_TOKEN", &format!(" {secret} ")),
+        ]))
+        .unwrap();
+        assert_eq!(
+            cfg.write_token.as_ref().unwrap().as_bytes(),
+            secret.as_bytes()
+        );
+        assert!(!format!("{cfg:?}").contains(secret));
+    }
+
+    #[test]
+    fn rejects_a_short_write_token_without_revealing_it() {
+        let err = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("PORTFOLIO_TOKEN", "fifteen-chars!!"),
+        ]))
+        .unwrap_err();
+        assert!(matches!(
+            err,
+            ConfigError::Invalid {
+                key: "PORTFOLIO_TOKEN",
+                ..
+            }
+        ));
+        assert!(!err.to_string().contains("fifteen"));
     }
 }

@@ -120,6 +120,69 @@ export interface Session {
   data: { as_of: string | null; expected_session: string; behind: boolean; scrape_failing: boolean };
 }
 
+export type Side = "buy" | "sell";
+
+export interface Trade {
+  id: number;
+  symbol: string;
+  side: Side;
+  trade_date: string;
+  quantity: number;
+  price: number;
+  fees: number;
+  note: string | null;
+  created_at: string;
+}
+
+export interface NewTrade {
+  symbol: string;
+  side: Side;
+  trade_date: string;
+  quantity: number;
+  price: number;
+  fees: number;
+  note: string | null;
+}
+
+export interface Holding {
+  symbol: string;
+  quantity: number;
+  avg_cost: number;
+  cost: number;
+  price: number | null;
+  price_as_of: string | null;
+  market_value: number | null;
+  unrealised: number | null;
+  unrealised_pct: number | null;
+  day_change: number | null;
+  weight_pct: number | null;
+  realised: number;
+}
+
+export interface PortfolioTotals {
+  cost: number;
+  market_value: number;
+  unrealised: number;
+  unrealised_pct: number | null;
+  realised: number;
+  day_change: number;
+  day_change_pct: number | null;
+  fees: number;
+}
+
+export interface Portfolio {
+  as_of: string | null;
+  holdings: Holding[];
+  closed: { symbol: string; realised: number }[];
+  totals: PortfolioTotals;
+}
+
+export interface WatchItem {
+  symbol: string;
+  added_at: string;
+  quote: Quote | null;
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -138,6 +201,66 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+const TOKEN_KEY = "market-miner:write-token";
+
+export const writeToken = {
+  get: () => localStorage.getItem(TOKEN_KEY),
+  set: (token: string) => localStorage.setItem(TOKEN_KEY, token),
+};
+
+async function sendJson<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const token = writeToken.get();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(path, { method, headers, signal, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (!res.ok) {
+    const err = await res.json().catch(() => null);
+    throw new ApiError(res.status, err?.error ?? res.statusText);
+  }
+  return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
+let asking: Promise<string | null> | null = null;
+let declinedForReads = false;
+
+/** Calls that fail together share one prompt, so opening the portfolio never stacks them. */
+function askForToken(): Promise<string | null> {
+  asking ??= Promise.resolve()
+    .then(() => {
+      const token = window.prompt("This server needs its PORTFOLIO_TOKEN for your watchlist and portfolio.")?.trim() || null;
+      if (token) writeToken.set(token);
+      declinedForReads = token === null;
+      return token;
+    })
+    .finally(() => {
+      asking = null;
+    });
+  return asking;
+}
+
+/**
+ * A server with PORTFOLIO_TOKEN set answers 401 until the browser has it, so ask and retry.
+ * Background reads stop asking once the prompt is dismissed; a change the user makes asks again.
+ */
+async function withToken<T>(request: () => Promise<T>, userAction: boolean): Promise<T> {
+  const sent = writeToken.get();
+  try {
+    return await request();
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.status !== 401) throw e;
+    if (writeToken.get() !== sent) return request();
+    if (!userAction && declinedForReads) throw e;
+    if (!(await askForToken())) throw e;
+    return request();
+  }
+}
+
+const write = <T>(method: string, path: string, body?: unknown) =>
+  withToken(() => sendJson<T>(method, path, body), true);
+const readPrivate = <T>(path: string, signal?: AbortSignal) =>
+  withToken(() => sendJson<T>("GET", path, undefined, signal), false);
+
 export const api = {
   latest: (signal?: AbortSignal) => getJson<MarketSummary>("/api/market/latest", signal),
   security: (symbol: string, signal?: AbortSignal) =>
@@ -152,5 +275,12 @@ export const api = {
   performance: (period: Period, signal?: AbortSignal) =>
     getJson<Rankings>(`/api/market/performance?period=${period}`, signal),
   session: (signal?: AbortSignal) => getJson<Session>("/api/market/session", signal),
+  watchlist: (signal?: AbortSignal) => readPrivate<WatchItem[]>("/api/watchlist", signal),
+  watch: (symbol: string) => write<void>("PUT", `/api/watchlist/${encodeURIComponent(symbol)}`),
+  unwatch: (symbol: string) => write<void>("DELETE", `/api/watchlist/${encodeURIComponent(symbol)}`),
+  portfolio: (signal?: AbortSignal) => readPrivate<Portfolio>("/api/portfolio", signal),
+  trades: (signal?: AbortSignal) => readPrivate<Trade[]>("/api/portfolio/trades", signal),
+  addTrade: (trade: NewTrade) => write<Trade>("POST", "/api/portfolio/trades", trade),
+  deleteTrade: (id: number) => write<void>("DELETE", `/api/portfolio/trades/${id}`),
   streamUrl: "/api/stream",
 };

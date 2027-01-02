@@ -62,6 +62,7 @@ mse.co.mw ──scrape every 5 min──▶ parser ──▶ Postgres (securitie
 | [`src/db.rs`](src/db.rs) | All SQL. Schema in [`migrations/`](migrations) |
 | [`src/api/`](src/api) | Axum routes and the SSE stream |
 | [`src/market.rs`](src/market.rs) | Core types and calculations (change, movers) |
+| [`src/portfolio.rs`](src/portfolio.rs) | Average-cost holdings and gains over the trade ledger |
 | [`web/`](web) | React + TypeScript dashboard (Vite) |
 
 **About the session clock:** it follows the MSE's published schedule (pre-open 09:00, open 09:30 to 14:30, closing
@@ -93,6 +94,13 @@ All responses are JSON. Errors look like `{"error": "..."}`.
 | `GET /api/securities/{symbol}` | One security and its latest quote |
 | `GET /api/securities/{symbol}/history?from=&to=&limit=` | Price history, oldest first. `from`/`to` are RFC 3339 timestamps |
 | `GET /api/securities/{symbol}/stats` | Returns per period, 52-week and all-time high/low, average volume and sessions traded over the last 20 sessions |
+| `GET /api/portfolio` | Holdings valued at the latest prices: average cost, market value, unrealised and realised gain, today's change and weight, plus totals and closed positions |
+| `GET /api/portfolio/trades?symbol=` | The trade ledger, newest first |
+| `POST /api/portfolio/trades` | Record a trade: `{"symbol", "side": "buy"\|"sell", "trade_date", "quantity", "price", "fees", "note"}`. Needs write access. A sell that would take a holding below zero, at its date, is refused with 409 |
+| `DELETE /api/portfolio/trades/{id}` | Remove a trade, unless a later sell depends on it (409). Needs write access |
+| `GET /api/watchlist` | Watched securities with their latest quote |
+| `PUT /api/watchlist/{symbol}` | Watch a security. Needs write access |
+| `DELETE /api/watchlist/{symbol}` | Stop watching a security. Needs write access |
 | `GET /api/stream` | Server-Sent Events. Each `market` event carries the same JSON as `/api/market/latest` |
 
 Example:
@@ -100,6 +108,30 @@ Example:
 ```sh
 curl localhost:8080/api/market/movers?limit=3
 ```
+
+### Watchlist and portfolio
+
+The portfolio is a ledger of your trades. Holdings use average cost: buy fees add to the cost, sell fees come out of
+the proceeds, and selling a holding out resets its average. Trades on the same date apply in the order you entered
+them. Today's change is the gain during the latest session: shares bought or sold that day count from their trade
+price, and the total includes positions sold out that day. A holding without a price in the latest session (a
+suspended security, say) is valued at its last recorded close, without a day change.
+
+Both are private to your instance and stored in its database.
+
+- **Reading** is open to anyone who can reach the server at `localhost` or an IP address. Under a host name
+  (`http://nas.lan:8080`) it also needs the token, because that is how a DNS-rebinding web page would arrive.
+- **Changing without `PORTFOLIO_TOKEN`:** only requests from this machine, addressed to `localhost` or a loopback IP
+  and not sent on behalf of another website, are accepted. Under Docker no request comes from the server's own
+  machine, so set a token there.
+- **Changing with `PORTFOLIO_TOKEN`:** every change must send `Authorization: Bearer <token>`. The dashboard asks for
+  it once and keeps it in the browser.
+
+Set a token before putting anything in front of the server: a reverse proxy, tunnel or port forward on the same
+machine makes every request look local. The token guards changes, and reads only under a host name, so a proxy
+must pass the original `Host` on (nginx: `proxy_set_header Host $host;`), or anyone who can reach it can read
+your portfolio. Don't expose the port to the internet: reads by address are open, and the token travels in plain
+text over HTTP.
 
 ## Configuration
 
@@ -114,6 +146,7 @@ Set in `.env` (see [`.env.example`](.env.example)) or the environment.
 | `SCRAPE_SCHEDULE` | `market` | `market` scrapes from 09:00 to 18:00 Malawi time on trading days, plus one check at 18:00 on other weekdays. `always` scrapes every interval |
 | `MARKET_HOLIDAYS` | *(none)* | Extra closures, comma-separated `YYYY-MM-DD[:Name]`. Use it for Eid al-Fitr, which is announced each year |
 | `MARKET_TRADING_DAYS` | *(none)* | Comma-separated weekdays on which the MSE trades despite a built-in public holiday |
+| `PORTFOLIO_TOKEN` | *(none)* | Secret, at least 16 characters, needed to change the watchlist or portfolio. Without it, changes are accepted only from this machine, and never under Docker. See [Watchlist and portfolio](#watchlist-and-portfolio) |
 | `MSE_URL` | `https://mse.co.mw/market/mainboard` | Page to scrape |
 | `STATIC_DIR` | `web/dist` | Built dashboard to serve at `/` |
 | `RUST_LOG` | `market_miner=info,tower_http=info` | Log filter |

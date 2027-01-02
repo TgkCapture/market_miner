@@ -1,8 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { direction, formatAsOf, formatChange, formatDate, formatKwacha, formatPercent, formatPrice, timeAgo } from "./format";
+import { direction, formatAsOf, formatChange, formatDate, formatKwacha, formatPercent, formatPrice, formatSignedKwacha, malawiToday, timeAgo } from "./format";
 import { withAlpha } from "./components/PriceChart";
 
 describe("format", () => {
+  it("signs kwacha amounts", () => {
+    expect(formatSignedKwacha(1200)).toBe("+MK 1,200.00");
+    expect(formatSignedKwacha(-80.5)).toBe("−MK 80.50");
+    expect(formatSignedKwacha(0)).toBe("MK 0.00");
+  });
+
+  it("gives today in Malawi, which is ahead of UTC late in the evening", () => {
+    expect(malawiToday(new Date("2027-01-04T21:59:00Z"))).toBe("2027-01-04");
+    expect(malawiToday(new Date("2027-01-04T22:00:00Z"))).toBe("2027-01-05");
+  });
+
   it("formats prices with two decimals and separators", () => {
     expect(formatPrice(1234.56)).toBe("1,234.56");
     expect(formatPrice(17.4)).toBe("17.40");

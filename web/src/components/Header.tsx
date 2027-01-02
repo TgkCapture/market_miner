@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, NavLink } from "react-router-dom";
 import { useMarket } from "../hooks/useMarket";
 import { closureReason, formatAsOf, sessionLabel } from "../format";
 import { useSession } from "../hooks/useSession";
@@ -31,6 +31,7 @@ export function Header({ theme, onToggleTheme }: { theme: Theme; onToggleTheme: 
         </Link>
 
         <div className="topbar-meta">
+          <NavLink to="/portfolio" className="nav-link">Portfolio</NavLink>
           {data && (
             <span className="muted hide-sm" title="When the exchange published these prices">
               {formatAsOf(data.as_of)}
