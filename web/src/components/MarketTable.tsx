@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import type { Quote } from "../api";
 import { formatCompact, formatKwacha, formatPrice } from "../format";
 import { ChangePill, ChangeText } from "./Change";
+import { StarButton } from "./StarButton";
 
 type SortKey = "symbol" | "close" | "change_pct" | "volume" | "turnover";
 type Sort = { key: SortKey; dir: "asc" | "desc" };
@@ -46,7 +47,14 @@ function useFlashes(quotes: Quote[]) {
   return flashes;
 }
 
-export function MarketTable({ quotes }: { quotes: Quote[] }) {
+interface MarketTableProps {
+  quotes: Quote[];
+  title?: string;
+  label?: string;
+  searchable?: boolean;
+}
+
+export function MarketTable({ quotes, title = "Mainboard", label = "All securities", searchable = true }: MarketTableProps) {
   const [sort, setSort] = useState<Sort>({ key: "turnover", dir: "desc" });
   const [query, setQuery] = useState("");
   const navigate = useNavigate();
@@ -62,14 +70,14 @@ export function MarketTable({ quotes }: { quotes: Quote[] }) {
     setSort((s) => (s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: key === "symbol" ? "asc" : "desc" }));
 
   return (
-    <section className="card table-card reveal" aria-label="All securities">
+    <section className="card table-card reveal" aria-label={label}>
       <div className="table-toolbar">
-        <h2 className="section-title">Mainboard</h2>
-        <label className="search">
+        <h2 className="section-title">{title}</h2>
+        {searchable && <label className="search">
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" strokeWidth="2" /><path d="m20 20-4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
           <input type="search" placeholder="Search symbol" value={query}
             onChange={(e) => setQuery(e.target.value)} aria-label="Search by symbol" />
-        </label>
+        </label>}
       </div>
 
       <div className="table-scroll">
@@ -95,6 +103,7 @@ export function MarketTable({ quotes }: { quotes: Quote[] }) {
               <tr key={q.symbol} className={flashes[q.symbol] ? `flash-${flashes[q.symbol]}` : ""}
                 onClick={() => navigate(`/stock/${q.symbol}`)}>
                 <td>
+                  <StarButton symbol={q.symbol} />
                   <Link to={`/stock/${q.symbol}`} className="symbol" onClick={(e) => e.stopPropagation()}>{q.symbol}</Link>
                   {q.isin && <span className="isin">{q.isin}</span>}
                 </td>

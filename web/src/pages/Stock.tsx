@@ -9,6 +9,7 @@ import { ChangePill } from "../components/Change";
 import { PerformanceStrip } from "../components/PerformanceStrip";
 import { PriceChart } from "../components/PriceChart";
 import { Skeleton } from "../components/Skeleton";
+import { StarButton } from "../components/StarButton";
 
 const RANGES = [
   { label: "1W", days: 7 },
@@ -93,7 +94,7 @@ export function Stock({ theme }: { theme: Theme }) {
       <section className="stock-head">
         <div>
           <p className="eyebrow">{detail?.isin ?? " "}</p>
-          <h1 className="stock-symbol">{symbol.toUpperCase()}</h1>
+          <h1 className="stock-symbol">{symbol.toUpperCase()} <StarButton symbol={symbol.toUpperCase()} /></h1>
         </div>
         <div className="stock-price">
           {quote ? (
