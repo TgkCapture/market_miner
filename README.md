@@ -62,6 +62,7 @@ mse.co.mw ──scrape every 5 min──▶ parser ──▶ Postgres (securitie
 | [`src/db.rs`](src/db.rs) | All SQL. Schema in [`migrations/`](migrations) |
 | [`src/api/`](src/api) | Axum routes and the SSE stream |
 | [`src/market.rs`](src/market.rs) | Core types and calculations (change, movers) |
+| [`src/portfolio.rs`](src/portfolio.rs) | Average-cost holdings and gains over the trade ledger |
 | [`web/`](web) | React + TypeScript dashboard (Vite) |
 
 **About the session clock:** it follows the MSE's published schedule (pre-open 09:00, open 09:30 to 14:30, closing
