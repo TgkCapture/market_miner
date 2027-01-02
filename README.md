@@ -128,8 +128,10 @@ Both are private to your instance and stored in its database.
   it once and keeps it in the browser.
 
 Set a token before putting anything in front of the server: a reverse proxy, tunnel or port forward on the same
-machine makes every request look local. Don't expose the port to the internet: reads by address are open, and the
-token travels in plain text over HTTP.
+machine makes every request look local. The token guards changes, and reads only under a host name, so a proxy
+must pass the original `Host` on (nginx: `proxy_set_header Host $host;`), or anyone who can reach it can read
+your portfolio. Don't expose the port to the internet: reads by address are open, and the token travels in plain
+text over HTTP.
 
 ## Configuration
 
