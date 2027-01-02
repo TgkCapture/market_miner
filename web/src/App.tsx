@@ -5,6 +5,7 @@ import { useScrollToTopOnNavigate, useSmoothScroll } from "./hooks/useSmoothScro
 import { useTheme } from "./hooks/useTheme";
 import { WatchlistContext, useWatchlistState } from "./hooks/useWatchlist";
 import { Overview } from "./pages/Overview";
+import { Portfolio } from "./pages/Portfolio";
 import { Stock } from "./pages/Stock";
 
 export function App() {
@@ -31,6 +32,7 @@ export function App() {
       <div key={location.pathname} className="page-transition">
         <Routes location={location}>
           <Route path="/" element={<Overview />} />
+          <Route path="/portfolio" element={<Portfolio />} />
           <Route path="/stock/:symbol" element={<Stock theme={theme} />} />
           <Route path="*" element={
             <main className="container page">

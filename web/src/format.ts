@@ -13,6 +13,12 @@ export const formatCompact = (n: number) => compact.format(n);
 /** Malawi kwacha, compact: "MK 2.34B". */
 export const formatKwacha = (n: number) => `MK ${compact.format(n)}`;
 
+/** Signed kwacha amount: "+MK 1,200.00", "−MK 80.50". */
+export function formatSignedKwacha(n: number): string {
+  const sign = n > 0 ? "+" : n < 0 ? "−" : "";
+  return `${sign}MK ${price.format(Math.abs(n))}`;
+}
+
 /** Signed change: "+1.50", "−0.80", "0.00". Uses a real minus sign. */
 export function formatChange(n: number): string {
   if (n === 0) return price.format(0);
@@ -50,6 +56,9 @@ export function formatDate(isoDate: string): string {
 const malawiTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Blantyre" });
 const malawiDay = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "Africa/Blantyre" });
 const malawiDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Blantyre" });
+
+/** Today in Malawi as YYYY-MM-DD, the date the server judges a future trade date by. */
+export const malawiToday = (now: Date = new Date()) => malawiDate.format(now);
 
 export function countdown(ms: number): string {
   const minutes = Math.max(0, Math.floor(ms / 60_000));
