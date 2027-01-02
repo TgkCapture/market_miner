@@ -7,6 +7,7 @@ pub mod config;
 pub mod db;
 pub mod error;
 pub mod market;
+pub mod portfolio;
 pub mod scraper;
 pub mod state;
 pub mod stats;
