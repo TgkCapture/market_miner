@@ -29,6 +29,7 @@ services:
       SCRAPE_SCHEDULE: ${SCRAPE_SCHEDULE:-market}
       MARKET_HOLIDAYS: ${MARKET_HOLIDAYS:-}
       MARKET_TRADING_DAYS: ${MARKET_TRADING_DAYS:-}
+      PORTFOLIO_TOKEN: ${PORTFOLIO_TOKEN:-}
       RUST_LOG: ${RUST_LOG:-market_miner=info,tower_http=info}
     ports:
       - "${APP_PORT:-8080}:8080"

@@ -114,6 +114,7 @@ Set in `.env` (see [`.env.example`](.env.example)) or the environment.
 | `SCRAPE_SCHEDULE` | `market` | `market` scrapes from 09:00 to 18:00 Malawi time on trading days, plus one check at 18:00 on other weekdays. `always` scrapes every interval |
 | `MARKET_HOLIDAYS` | *(none)* | Extra closures, comma-separated `YYYY-MM-DD[:Name]`. Use it for Eid al-Fitr, which is announced each year |
 | `MARKET_TRADING_DAYS` | *(none)* | Comma-separated weekdays on which the MSE trades despite a built-in public holiday |
+| `PORTFOLIO_TOKEN` | *(none)* | Secret, at least 16 characters, needed to change the watchlist or portfolio. Without it, changes are accepted only from this machine, and never under Docker. See [Watchlist and portfolio](#watchlist-and-portfolio) |
 | `MSE_URL` | `https://mse.co.mw/market/mainboard` | Page to scrape |
 | `STATIC_DIR` | `web/dist` | Built dashboard to serve at `/` |
 | `RUST_LOG` | `market_miner=info,tower_http=info` | Log filter |
