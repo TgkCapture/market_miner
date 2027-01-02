@@ -1,4 +1,7 @@
+use std::net::SocketAddr;
+
 use axum::body::Body;
+use axum::extract::connect_info::MockConnectInfo;
 use axum::http::{Request, StatusCode, header};
 use chrono::{TimeZone, Utc};
 use http_body_util::BodyExt;
@@ -52,6 +55,55 @@ async fn get(state: &AppState, uri: &str) -> (StatusCode, Value) {
         status,
         serde_json::from_slice(&bytes).unwrap_or(Value::Null),
     )
+}
+
+const LOCAL: &str = "127.0.0.1:50000";
+const LAN: &str = "192.168.1.20:50000";
+
+/// Sends as a browser on `peer` would, with a Host header naming this server.
+async fn send(
+    state: &AppState,
+    peer: &str,
+    method: &str,
+    uri: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let app =
+        router(state.clone(), None).layer(MockConnectInfo(peer.parse::<SocketAddr>().unwrap()));
+    let req = Request::builder().method(method).uri(uri).header(
+        header::HOST,
+        if peer == LOCAL {
+            "localhost:8080"
+        } else {
+            "192.168.1.5:8080"
+        },
+    );
+    let req = match body {
+        Some(body) => req
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string())),
+        None => req.body(Body::empty()),
+    };
+    let res = app.oneshot(req.unwrap()).await.unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+#[tokio::test]
+async fn every_write_needs_write_access() {
+    let writes = [
+        ("PUT", "/api/watchlist/ALFA"),
+        ("DELETE", "/api/watchlist/ALFA"),
+    ];
+    for (method, uri) in writes {
+        let (status, body) = send(&offline_state(), LAN, method, uri, None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {uri}");
+        assert!(body["error"].as_str().unwrap().contains("PORTFOLIO_TOKEN"));
+    }
 }
 
 #[tokio::test]
@@ -317,4 +369,29 @@ async fn session_flags_when_the_exchange_disagrees() {
     let (_, body) = get(&state, "/api/market/session").await;
     assert_eq!(body["exchange"]["reported"], "open");
     assert_eq!(body["exchange"]["disagrees"], true);
+}
+
+#[sqlx::test]
+async fn watchlist_round_trip(pool: PgPool) {
+    let state = AppState::new(pool.clone());
+    db::save_snapshot(&pool, &snapshot()).await.unwrap();
+    state.publish(snapshot()).await;
+
+    let (status, _) = send(&state, LOCAL, "PUT", "/api/watchlist/NOPE", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    for _ in 0..2 {
+        let (status, _) = send(&state, LOCAL, "PUT", "/api/watchlist/beta", None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+
+    let (status, body) = send(&state, LAN, "GET", "/api/watchlist", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body.as_array().unwrap().len(), 1);
+    assert_eq!(body[0]["symbol"], "BETA");
+    assert_eq!(body[0]["quote"]["close"], 240.0);
+
+    let (status, _) = send(&state, LOCAL, "DELETE", "/api/watchlist/BETA", None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, body) = get(&state, "/api/watchlist").await;
+    assert_eq!(body, serde_json::json!([]));
 }

@@ -93,6 +93,9 @@ All responses are JSON. Errors look like `{"error": "..."}`.
 | `GET /api/securities/{symbol}` | One security and its latest quote |
 | `GET /api/securities/{symbol}/history?from=&to=&limit=` | Price history, oldest first. `from`/`to` are RFC 3339 timestamps |
 | `GET /api/securities/{symbol}/stats` | Returns per period, 52-week and all-time high/low, average volume and sessions traded over the last 20 sessions |
+| `GET /api/watchlist` | Watched securities with their latest quote |
+| `PUT /api/watchlist/{symbol}` | Watch a security. Needs write access |
+| `DELETE /api/watchlist/{symbol}` | Stop watching a security. Needs write access |
 | `GET /api/stream` | Server-Sent Events. Each `market` event carries the same JSON as `/api/market/latest` |
 
 Example:
@@ -100,6 +103,18 @@ Example:
 ```sh
 curl localhost:8080/api/market/movers?limit=3
 ```
+
+### Watchlist and portfolio
+
+They are private to your instance and stored in its database. Anyone who can reach the server can read them, but
+changing them needs write access:
+
+- **Without `PORTFOLIO_TOKEN`:** only requests from this machine, addressed to `localhost` or a loopback IP, may make
+  changes. Under Docker no request comes from the server's own machine, so set a token there.
+- **With `PORTFOLIO_TOKEN`:** every change must send `Authorization: Bearer <token>`. The dashboard asks for it once
+  and keeps it in the browser.
+
+Don't expose the port to the internet: reads are open, and the token travels in plain text over HTTP.
 
 ## Configuration
 

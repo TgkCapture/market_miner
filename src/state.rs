@@ -6,6 +6,7 @@ use sqlx::PgPool;
 use tokio::sync::{RwLock, broadcast};
 
 use crate::calendar::MarketCalendar;
+use crate::config::WriteToken;
 use crate::market::MarketSnapshot;
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -19,6 +20,7 @@ pub struct ScrapeStatus {
 pub struct AppState {
     pub pool: PgPool,
     pub calendar: Arc<MarketCalendar>,
+    pub write_token: Option<WriteToken>,
     inner: Arc<Inner>,
 }
 
@@ -34,6 +36,7 @@ impl AppState {
         Self {
             pool,
             calendar: Arc::default(),
+            write_token: None,
             inner: Arc::new(Inner {
                 snapshot: RwLock::new(None),
                 scrape: RwLock::new(ScrapeStatus::default()),
@@ -44,6 +47,11 @@ impl AppState {
 
     pub fn with_calendar(mut self, calendar: MarketCalendar) -> Self {
         self.calendar = Arc::new(calendar);
+        self
+    }
+
+    pub fn with_write_token(mut self, token: Option<WriteToken>) -> Self {
+        self.write_token = token;
         self
     }
 

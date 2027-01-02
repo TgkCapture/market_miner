@@ -1,3 +1,5 @@
+use std::net::SocketAddr;
+
 use anyhow::Context;
 use tracing_subscriber::EnvFilter;
 
@@ -26,7 +28,16 @@ async fn main() -> anyhow::Result<()> {
         .await
         .context("running database migrations")?;
 
-    let state = AppState::new(pool).with_calendar(config.calendar.clone());
+    let state = AppState::new(pool)
+        .with_calendar(config.calendar.clone())
+        .with_write_token(config.write_token.clone());
+    if state.write_token.is_some() {
+        tracing::info!("watchlist and portfolio changes need PORTFOLIO_TOKEN");
+    } else {
+        tracing::info!(
+            "PORTFOLIO_TOKEN not set; accepting watchlist and portfolio changes from this machine only"
+        );
+    }
     if let Some(snapshot) = db::latest_snapshot(&state.pool).await? {
         tracing::info!(as_of = %snapshot.as_of, "loaded latest snapshot from the database");
         state.publish(snapshot).await;
@@ -50,9 +61,12 @@ async fn main() -> anyhow::Result<()> {
         .with_context(|| format!("binding {}", config.bind_addr))?;
     tracing::info!("listening on http://{}", config.bind_addr);
 
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await?;
     Ok(())
 }
 
