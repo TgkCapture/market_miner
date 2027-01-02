@@ -111,6 +111,19 @@ describe("Portfolio", () => {
     expect(writeCalls()).toHaveLength(0);
   });
 
+  it("offers held symbols missing from the live board", async () => {
+    portfolio.holdings[0].symbol = "DELTA";
+    respondWith(() => json({}, 500));
+    try {
+      renderPage();
+      const form = await screen.findByRole("form", { name: "Record a trade" });
+      await waitFor(() => expect(within(form).getByRole("option", { name: "DELTA" })).toBeInTheDocument());
+      expect(within(form).getByRole("option", { name: "BETA" })).toBeInTheDocument();
+    } finally {
+      portfolio.holdings[0].symbol = "ALFA";
+    }
+  });
+
   it("deletes a trade after confirming", async () => {
     respondWith(() => new Response(null, { status: 204 }));
     vi.spyOn(window, "confirm").mockReturnValue(true);
